@@ -1,0 +1,327 @@
+/* ==========================================================================
+   AGY // GLOBAL AMBIENT FX LAYER
+   Persistent, calm, TUI-pure motion that lives across the whole window.
+   Levels (via /fx):  full  → everything
+                      calm  → static glow + pane lock only
+                      off   → nothing from this file
+   Every loop is slow, stepped, pointer-events: none, and disabled under
+   prefers-reduced-motion.
+   ========================================================================== */
+
+:root {
+  --fx-afterglow: color-mix(in srgb, var(--accent-bright) 55%, transparent);
+}
+
+[data-theme='chalkboard-light'] {
+  --fx-afterglow: transparent;
+}
+
+/* Barely-there tube flicker on the scanline overlay (amplitude ≈ 6%) */
+.app-shell[data-fx='full'][data-crt='on'] .crt-overlay {
+  animation: fx-tube-flicker 7.3s steps(1, end) infinite;
+}
+
+@keyframes fx-tube-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  41% {
+    opacity: 0.94;
+  }
+  42% {
+    opacity: 1;
+  }
+  77% {
+    opacity: 0.96;
+  }
+  78% {
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. Static transcript grid — keep the dots fixed to the viewport
+   -------------------------------------------------------------------------- */
+.app-shell[data-crt='on'] .transcript-scroll {
+  background-attachment: fixed;
+  background-position: 0 0;
+}
+
+/* --------------------------------------------------------------------------
+   3. Pane lock-on — Cytus-style corner brackets snap onto the hovered pane
+   -------------------------------------------------------------------------- */
+.tui-sidebar,
+.tui-inspector {
+  position: relative;
+}
+
+.fx-lock {
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+  z-index: 22;
+  opacity: 0;
+  --fx-lock-c: var(--accent);
+  --fx-lock-s: 7px;
+  background:
+    linear-gradient(var(--fx-lock-c), var(--fx-lock-c)) top left / var(--fx-lock-s) 1px,
+    linear-gradient(var(--fx-lock-c), var(--fx-lock-c)) top left / 1px var(--fx-lock-s),
+    linear-gradient(var(--fx-lock-c), var(--fx-lock-c)) top right / var(--fx-lock-s) 1px,
+    linear-gradient(var(--fx-lock-c), var(--fx-lock-c)) top right / 1px var(--fx-lock-s),
+    linear-gradient(var(--fx-lock-c), var(--fx-lock-c)) bottom left / var(--fx-lock-s) 1px,
+    linear-gradient(var(--fx-lock-c), var(--fx-lock-c)) bottom left / 1px var(--fx-lock-s),
+    linear-gradient(var(--fx-lock-c), var(--fx-lock-c)) bottom right / var(--fx-lock-s) 1px,
+    linear-gradient(var(--fx-lock-c), var(--fx-lock-c)) bottom right / 1px var(--fx-lock-s);
+  background-repeat: no-repeat;
+}
+
+.app-shell:not([data-fx='off']) .tui-sidebar:hover > .fx-lock,
+.app-shell:not([data-fx='off']) .tui-inspector:hover > .fx-lock,
+.app-shell:not([data-fx='off']) .main-workspace:hover > .fx-lock,
+.app-shell:not([data-fx='off']) .settings-modal > .fx-lock,
+.app-shell:not([data-fx='off']) .command-palette > .fx-lock,
+.app-shell:not([data-fx='off']) .prompt-index > .fx-lock,
+.app-shell:not([data-fx='off']) .login-box > .fx-lock {
+  opacity: 0.9;
+  animation: fx-lock-on 150ms steps(3, end) both;
+}
+
+@keyframes fx-lock-on {
+  0% {
+    inset: -5px;
+    opacity: 0;
+  }
+  100% {
+    inset: 3px;
+    opacity: 0.9;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Phosphor afterglow — freshly printed lines glow, then settle
+   -------------------------------------------------------------------------- */
+.app-shell[data-fx='full'] .tty-entry {
+  animation:
+    tty-line-in 110ms steps(3, end) both,
+    fx-afterglow 520ms steps(3, end) backwards;
+}
+
+@keyframes fx-afterglow {
+  0% {
+    text-shadow: 0 0 2px var(--fx-afterglow);
+  }
+  50% {
+    text-shadow: 0 0 1px var(--fx-afterglow);
+  }
+  100% {
+    text-shadow: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   6. Inverse-fill hover sweep on list & rail rows (stepped left→right raster)
+   -------------------------------------------------------------------------- */
+.app-shell[data-fx='full'] .session-item:not([data-active='true']),
+.app-shell[data-fx='full'] .ws-item:not([data-active='true']),
+.app-shell[data-fx='full'] .settings-rail-btn:not([data-active='true']),
+.app-shell[data-fx='full'] .thinking-toggle,
+.app-shell[data-fx='full'] .turn-process-toggle,
+.app-shell[data-fx='full'] .tool-header-row,
+.app-shell[data-fx='full'] .turn-diff-toggle,
+.app-shell[data-fx='full'] .mini-meter-line,
+.app-shell[data-fx='full'] .sidebar-settings-btn,
+.app-shell[data-fx='full'] .inspector-tps-footer,
+.app-shell[data-fx='full'] .login-method-btn:not([data-selected='true']):not(:disabled) {
+  background-image: linear-gradient(var(--bg-hover), var(--bg-hover));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  transition:
+    background-size 120ms steps(4, end),
+    color 100ms linear,
+    border-color 110ms linear,
+    transform 90ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.app-shell[data-fx='full'] .session-item:not([data-active='true']):hover,
+.app-shell[data-fx='full'] .ws-item:not([data-active='true']):hover,
+.app-shell[data-fx='full'] .settings-rail-btn:not([data-active='true']):hover,
+.app-shell[data-fx='full'] .thinking-toggle:hover,
+.app-shell[data-fx='full'] .turn-process-toggle:hover,
+.app-shell[data-fx='full'] .tool-header-row:hover,
+.app-shell[data-fx='full'] .turn-diff-toggle:hover,
+.app-shell[data-fx='full'] .mini-meter-line:hover,
+.app-shell[data-fx='full'] .sidebar-settings-btn:hover,
+.app-shell[data-fx='full'] .inspector-tps-footer:hover,
+.app-shell[data-fx='full'] .login-method-btn:not([data-selected='true']):not(:disabled):hover {
+  background-color: transparent;
+  background-size: 100% 100%;
+}
+
+/* --------------------------------------------------------------------------
+   7. Cytus tap judgement — tiny 1px ring + crosshair where you click
+   -------------------------------------------------------------------------- */
+.fx-tap {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 120;
+}
+
+.fx-tap .cytus-ring,
+.fx-tap .cytus-ring-echo {
+  left: 0;
+  top: 0;
+}
+
+.fx-tap-cross {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(var(--accent-bright), var(--accent-bright)) center / 9px 1px no-repeat,
+    linear-gradient(var(--accent-bright), var(--accent-bright)) center / 1px 9px no-repeat;
+  animation: fx-tap-cross 260ms steps(4, end) forwards;
+}
+
+@keyframes fx-tap-cross {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   9. Boot sequence — CRT power-on + POST, once per browser session
+   -------------------------------------------------------------------------- */
+.fx-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-void);
+  color: var(--fg-secondary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  cursor: default;
+}
+
+.fx-boot[data-phase='power'] .fx-boot-screen {
+  animation: fx-crt-power 320ms steps(6, end) both;
+}
+
+.fx-boot-screen {
+  width: min(560px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transform-origin: center;
+}
+
+.fx-boot-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--accent-bright);
+  text-shadow: var(--phosphor-glow);
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-default);
+  letter-spacing: 0.04em;
+}
+
+.fx-boot-head span:last-child {
+  color: var(--fg-dim);
+  text-shadow: none;
+}
+
+.fx-boot-line {
+  display: flex;
+  gap: 10px;
+  white-space: pre;
+  animation: fx-boot-line 90ms steps(2, end) both;
+}
+
+.fx-boot-key {
+  color: var(--fg-muted);
+  width: 11ch;
+  flex-shrink: 0;
+}
+
+.fx-boot-val {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-secondary);
+}
+
+.fx-boot-ok {
+  color: var(--ansi-green);
+  flex-shrink: 0;
+}
+
+.fx-boot-bar {
+  margin-top: 8px;
+  color: var(--accent);
+  letter-spacing: 0;
+}
+
+.fx-boot-hint {
+  margin-top: 14px;
+  color: var(--fg-dim);
+  font-size: 10.5px;
+}
+
+@keyframes fx-crt-power {
+  0% {
+    transform: scale(1.02, 0.004);
+    filter: brightness(3);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1, 0.02);
+    filter: brightness(2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1, 1);
+    filter: brightness(1);
+    opacity: 1;
+  }
+}
+
+@keyframes fx-boot-line {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reduced motion: keep static glow, drop every loop and sweep
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .fx-tap,
+  .fx-boot {
+    display: none !important;
+  }
+
+  .app-shell .crt-overlay,
+  .app-shell .tty-entry,
+  .fx-lock {
+    animation: none !important;
+  }
+
+  .app-shell .session-item {
+    transition: none !important;
+  }
+}

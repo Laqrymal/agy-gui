@@ -1,0 +1,1155 @@
+/* ==========================================================================
+   AGY // STEPPED TERMINAL MOTION & CRT SUBSTRATE EFFECTS
+   Every animation uses crisp stepped terminal timing (no mushy web-app slides).
+   ========================================================================== */
+
+/* Crisp terminal line print-in (stepped vertical raster snap) */
+@keyframes tty-line-in {
+  0% {
+    opacity: 0.72;
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Tool branch raster clip reveal */
+@keyframes tty-branch-snap {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+/* Stepped LED pulse (dims instead of vanishing so phase dot stays anchored) */
+@keyframes tps-led-pulse {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.32;
+  }
+}
+
+/* Crisp blinking light for actively running sidebar sessions */
+@keyframes session-light-blink {
+  0%,
+  49% {
+    opacity: 1;
+    box-shadow: 0 0 6px color-mix(in srgb, var(--ansi-yellow) 75%, transparent);
+  }
+  50%,
+  100% {
+    opacity: 0.22;
+    box-shadow: none;
+  }
+}
+
+/* Crisp blinking yellow dot for running / pending tool calls */
+@keyframes tool-dot-blink {
+  0%,
+  49% {
+    opacity: 1;
+    text-shadow: 0 0 6px color-mix(in srgb, var(--ansi-yellow) 55%, transparent);
+  }
+  50%,
+  100% {
+    opacity: 0.2;
+    text-shadow: none;
+  }
+}
+
+/* Stepped solid terminal block cursor */
+@keyframes tty-cursor-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Stepped phosphor sweep on active status verb (runs ONLY while streaming) */
+@keyframes tty-verb-scan {
+  0% {
+    background-position: 150% 50%;
+  }
+  100% {
+    background-position: -50% 50%;
+  }
+}
+
+/* Inverse-video confirmation flash when a tool finishes or mode snaps */
+@keyframes tty-inverse-flash {
+  0% {
+    background: var(--ansi-green);
+    color: var(--fg-inverse);
+  }
+  100% {
+    background: transparent;
+    color: var(--ansi-green);
+  }
+}
+
+/* Permission box double-border alert strobe (subtle, readable, crisp) */
+@keyframes tty-perm-pulse {
+  0%,
+  100% {
+    border-color: var(--ansi-yellow);
+  }
+  50% {
+    border-color: var(--border-strong);
+  }
+}
+
+/* Stepped floating menu snap (fallback for generic popups) */
+@keyframes tty-popup-snap {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   CRT RASTER-GATE MENU, MODAL & KEYSWITCH BUTTON KEYFRAMES
+   GPU-composited only (transform, opacity, clip-path). Short, crisp, never garish.
+   ========================================================================== */
+@keyframes tty-backdrop-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes tty-backdrop-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Direction-aware CRT shutter exits (fast, crisp, non-blocking) */
+@keyframes tty-shutter-out-down {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(4px);
+    clip-path: inset(92% 0 0 0);
+  }
+}
+
+@keyframes tty-shutter-out-up {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+    clip-path: inset(0 0 94% 0);
+  }
+}
+
+@keyframes tty-shutter-out-left {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-6px);
+    clip-path: inset(0 92% 0 0);
+  }
+}
+
+/* Authentic CRT horizontal phosphor-line collapse for centered modals & lightbox */
+@keyframes tty-crt-collapse {
+  0% {
+    opacity: 1;
+    transform: scaleY(1) scaleX(1);
+    filter: brightness(1);
+  }
+  62% {
+    opacity: 0.92;
+    transform: scaleY(0.03) scaleX(1.01);
+    filter: brightness(1.38);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.01) scaleX(0.32);
+    filter: brightness(1.5);
+  }
+}
+
+@keyframes tty-popup-out-calm {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+/* Vim-style terminal line insert (left→right cursor wipe) & line kill (dd flash + collapse) */
+@keyframes tty-line-insert {
+  0% {
+    opacity: 0.35;
+    transform: translateX(-4px);
+    clip-path: inset(0 72% 0 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes tty-line-kill {
+  0% {
+    opacity: 1;
+    transform: scaleY(1);
+    clip-path: inset(0 0 0 0);
+  }
+  30% {
+    opacity: 1;
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--fg-inverse);
+    transform: scaleY(1);
+    clip-path: inset(0 0 0 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.08);
+    clip-path: inset(48% 0 48% 0);
+  }
+}
+
+@keyframes tty-line-kill-calm {
+  0% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(0.15);
+  }
+}
+
+/* TTY buffer redraw for tab/section switches (fast VT100/tmux pane refresh) */
+@keyframes tty-buffer-redraw {
+  0% {
+    opacity: 0.42;
+    transform: translateY(3px);
+    clip-path: inset(0 0 18% 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes tty-buffer-scanline {
+  0% {
+    opacity: 0.65;
+    transform: translateY(0);
+  }
+  80% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(96px);
+  }
+}
+
+/* Quiet session switch settle (no clip-path so scrollport geometry stays exact) */
+@keyframes tty-session-redraw {
+  0% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Inverse-video terminal receipt flash (permission approved/denied, copy confirmed) */
+@keyframes tty-receipt-confirm {
+  0% {
+    background: var(--receipt-color, var(--accent));
+    color: var(--fg-inverse);
+    border-color: var(--receipt-color, var(--accent));
+    transform: scaleY(1.06);
+  }
+  38% {
+    background: color-mix(in srgb, var(--receipt-color, var(--accent)) 22%, transparent);
+    color: var(--fg-primary);
+    transform: scaleY(1);
+  }
+  100% {
+    background: transparent;
+    color: var(--fg-muted);
+    transform: scaleY(1);
+  }
+}
+
+/* Crisp 2-frame inverse-video keypress confirmation on CLI buttons/tabs */
+@keyframes tty-cli-confirm {
+  0% {
+    background: var(--accent);
+    color: var(--fg-inverse);
+  }
+  48% {
+    background: var(--accent-soft);
+    color: var(--accent-bright);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+/* Upward-anchored menus (SlashMenu, FileMentionMenu, Model Dropdown) */
+@keyframes tty-menu-up {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+    clip-path: inset(82% 0 0 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Downward-anchored command palette (⌘K) */
+@keyframes tty-palette-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px) scaleY(0.985);
+    clip-path: inset(0 0 24% 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Ruler-anchored left→right wipe (Prompt preview tooltip & ⌘J index) */
+@keyframes tty-menu-right {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px);
+    clip-path: inset(0 78% 0 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* Centered modal / frame arrival (Settings ⌘,, Lightbox, Login box) */
+@keyframes tty-modal-in {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.986);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Restrained horizontal settle for top menu rows (capped to first few rows) */
+@keyframes tty-menu-row-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Crisp segmented pill active lock-in */
+@keyframes tty-seg-lock {
+  0% {
+    filter: brightness(1.32);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+/* Copy / confirm tactile phosphor snap */
+@keyframes tty-btn-confirm {
+  0% {
+    transform: scale(0.96);
+    filter: brightness(1.3);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+/* Dock send/stop button crisp appearance */
+@keyframes tty-dock-action-in {
+  0% {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Drop reticle stepped lock */
+@keyframes tty-reticle-snap {
+  0% {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Cytus judgment concentric ring bloom on tool completion / action land */
+@keyframes cytus-hit-ring {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+/* Second delayed harmonic echo ring (Cytus Perfect note cadence) */
+@keyframes cytus-hit-ring-echo {
+  0% {
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(3.2);
+    opacity: 0;
+  }
+}
+
+/* Cytus II subtle 120ms cyber-chroma micro-glitch on title / mode decode */
+@keyframes cytus-chroma-decode {
+  0% {
+    text-shadow: -1.5px 0 var(--ansi-cyan), 1.5px 0 var(--ansi-red);
+  }
+  50% {
+    text-shadow: 1px 0 var(--ansi-cyan), -1px 0 var(--ansi-red);
+  }
+  100% {
+    text-shadow: none;
+  }
+}
+
+/* Cytus prompt send horizontal light pulse across prompt rule */
+@keyframes cytus-send-flash {
+  0% {
+    transform: scaleX(0.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   PROMPT SEND — "UPLINK" CHOREOGRAPHY
+   caret kick → draft lifts off the prompt line → beam runs the dock rule →
+   the prompt lands in the transcript with a single raster sweep.
+   Transform / opacity / clip-path only; every piece runs once and ends idle.
+   ========================================================================== */
+@keyframes dock-caret-kick {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  28% {
+    transform: translateX(5px) scale(1.18);
+    text-shadow: 0 0 10px var(--active-mode-color), var(--phosphor-glow);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes dock-ghost-lift {
+  0% {
+    opacity: 0.95;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
+  }
+  35% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px);
+    clip-path: inset(0 0 45% 0);
+  }
+}
+
+@keyframes dock-beam-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  12% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(175%);
+  }
+}
+
+@keyframes user-turn-land {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes user-turn-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-101%);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(101%);
+  }
+}
+
+@keyframes user-turn-rail {
+  0% {
+    opacity: 1;
+    transform: scaleY(0);
+  }
+  45% {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes user-glyph-bloom {
+  0% {
+    transform: translateX(-4px) scale(1.45);
+    color: var(--active-mode-color, var(--accent));
+    text-shadow: 0 0 10px var(--active-mode-color, var(--accent));
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+/* Utility classes using crisp stepped timing */
+.cytus-decode-glitch {
+  animation: cytus-chroma-decode 160ms steps(3, end) 1;
+}
+.tty-entry {
+  animation: tty-line-in 110ms steps(3, end) backwards;
+}
+
+.tty-branch {
+  animation: tty-branch-snap 130ms steps(4, end) backwards;
+}
+
+.tty-popup {
+  animation: tty-popup-snap 90ms steps(3, end) backwards;
+}
+
+.tty-tool-flash {
+  animation: tty-inverse-flash 320ms steps(4, end) 1;
+}
+
+/* CRT Scanline + subtle phosphor substrate overlay (pointer-events: none, toggleable via [data-crt='on']) */
+.crt-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99;
+  opacity: 0;
+  transition: opacity 120ms steps(3, end);
+}
+
+.app-shell[data-crt='on'] .crt-overlay {
+  opacity: 1;
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, var(--scanline-opacity)) 0px,
+      rgba(0, 0, 0, var(--scanline-opacity)) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at center, transparent 58%, var(--vignette-edge) 100%);
+}
+
+/* Subtle terminal cell dot matrix in the main canvas */
+.app-shell[data-crt='on'] .transcript-scroll {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Precision aperture fold/unfold choreography (crisp, mechanical, never garish) */
+@keyframes tty-fold-content-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+    clip-path: inset(0 0 14% 0);
+  }
+  55% {
+    opacity: 0.96;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+@keyframes tty-fold-content-out {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0% 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+    clip-path: inset(0 0 18% 0);
+  }
+}
+
+@keyframes tty-fold-seam-open {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  22% {
+    opacity: 0.56;
+  }
+  72% {
+    opacity: 0.3;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes tty-fold-seam-close {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.92);
+  }
+  32% {
+    opacity: 0.42;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.18);
+  }
+}
+
+@keyframes tty-fold-rail-open {
+  0% {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes tty-fold-rail-close {
+  0% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(0);
+    opacity: 0;
+  }
+}
+
+@keyframes tty-fold-item-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tty-plan-open {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px);
+    clip-path: inset(0 0 20% 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+/* Precision fold container (snappy decelerating aperture, zero mushy bounce) */
+.tty-fold {
+  position: relative;
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 165ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tty-fold[data-open='true'] {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tty-fold-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Razor-thin 1px horizontal hairline seam on fold/unfold (full FX only) */
+.app-shell[data-fx='full'] .tty-fold::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 6px;
+  right: 6px;
+  height: 1px;
+  pointer-events: none;
+  transform-origin: left center;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    var(--fold-accent, var(--accent)) 0%,
+    color-mix(in srgb, var(--fold-accent, var(--accent)) 50%, transparent) 60%,
+    transparent 100%
+  );
+}
+
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening']::before {
+  animation: tty-fold-seam-open 230ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.app-shell[data-fx='full'] .tty-fold[data-phase='closing']::before {
+  animation: tty-fold-seam-close 170ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.app-shell:not([data-fx='off']) .tty-fold[data-phase='opening'] > .tty-fold-inner {
+  animation: tty-fold-content-in 210ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.app-shell:not([data-fx='off']) .tty-fold[data-phase='closing'] > .tty-fold-inner {
+  animation: tty-fold-content-out 150ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Vertical pipe rail draw/retract inside Thinking & TurnProcess folds */
+.app-shell:not([data-fx='off']) .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-rail,
+.app-shell:not([data-fx='off']) .tty-fold[data-phase='opening'] > .tty-fold-inner > .thinking-body-wrap > .thinking-rail {
+  transform-origin: top center;
+  animation: tty-fold-rail-open 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.app-shell:not([data-fx='off']) .tty-fold[data-phase='closing'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-rail,
+.app-shell:not([data-fx='off']) .tty-fold[data-phase='closing'] > .tty-fold-inner > .thinking-body-wrap > .thinking-rail {
+  transform-origin: top center;
+  animation: tty-fold-rail-close 150ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Crisp micro-staggered arrival for expanded turn-process & diff-card children (capped at 6) */
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > *,
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file {
+  animation: tty-fold-item-in 175ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(2),
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(2) {
+  animation-delay: 22ms;
+}
+
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(3),
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(3) {
+  animation-delay: 44ms;
+}
+
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(4),
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(4) {
+  animation-delay: 66ms;
+}
+
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(5),
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(5) {
+  animation-delay: 88ms;
+}
+
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(n+6),
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(n+6) {
+  animation-delay: 105ms;
+}
+
+/* Matching crisp reveal when opening a PlanTracker <details> checklist */
+.app-shell:not([data-fx='off']) .tui-plan-bar[open] > .plan-items {
+  animation: tty-plan-open 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.app-shell[data-fx='full'] .tui-plan-bar[open] > .plan-items > .plan-item {
+  animation: tty-fold-item-in 150ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.app-shell[data-fx='full'] .tui-plan-bar[open] > .plan-items > .plan-item:nth-child(2) { animation-delay: 18ms; }
+.app-shell[data-fx='full'] .tui-plan-bar[open] > .plan-items > .plan-item:nth-child(3) { animation-delay: 36ms; }
+.app-shell[data-fx='full'] .tui-plan-bar[open] > .plan-items > .plan-item:nth-child(4) { animation-delay: 54ms; }
+.app-shell[data-fx='full'] .tui-plan-bar[open] > .plan-items > .plan-item:nth-child(5) { animation-delay: 72ms; }
+.app-shell[data-fx='full'] .tui-plan-bar[open] > .plan-items > .plan-item:nth-child(n+6) { animation-delay: 86ms; }
+
+/* Disable fold motion completely when FX is off */
+.app-shell[data-fx='off'] .tty-fold,
+.app-shell[data-fx='off'] .turn-process-chevron,
+.app-shell[data-fx='off'] .thinking-chevron,
+.app-shell[data-fx='off'] .plan-bar-head::before {
+  transition: none !important;
+}
+
+.app-shell[data-fx='off'] .tty-fold::before,
+.app-shell[data-fx='off'] .tty-fold-inner,
+.app-shell[data-fx='off'] .turn-process-rail,
+.app-shell[data-fx='off'] .thinking-rail,
+.app-shell[data-fx='off'] .plan-items,
+.app-shell[data-fx='off'] .plan-item {
+  animation: none !important;
+}
+
+/* ==========================================================================
+   SIDEBAR BULKHEAD APERTURE × CYTUS LASER SHUTTER KEYFRAMES
+   ========================================================================== */
+@keyframes pane-stage-in-left {
+  0% {
+    opacity: 0.16;
+    transform: translateX(-22px);
+    filter: brightness(1.32);
+  }
+  58% {
+    opacity: 0.96;
+    filter: brightness(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes pane-stage-in-right {
+  0% {
+    opacity: 0.16;
+    transform: translateX(22px);
+    filter: brightness(1.32);
+  }
+  58% {
+    opacity: 0.96;
+    filter: brightness(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes pane-item-wake-left {
+  0% {
+    opacity: 0.35;
+    transform: translateX(-7px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pane-item-wake-right {
+  0% {
+    opacity: 0.35;
+    transform: translateX(7px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pane-beam-open {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
+  18% {
+    opacity: 1;
+    transform: scaleX(1.1);
+  }
+  72% {
+    opacity: 0.85;
+    transform: scaleX(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+}
+
+@keyframes pane-beam-close {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+  20% {
+    opacity: 1;
+    transform: scaleX(1.15);
+  }
+  80% {
+    opacity: 0.9;
+    transform: scaleX(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.25);
+  }
+}
+
+@keyframes pane-dock-seal {
+  0% {
+    opacity: 1;
+    transform: scaleY(0.16);
+    box-shadow: 0 0 12px var(--ansi-cyan), 0 0 22px var(--accent-soft);
+  }
+  42% {
+    opacity: 0.95;
+    transform: scaleY(1);
+    box-shadow: 0 0 8px var(--accent-bright);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleY(1);
+    box-shadow: none;
+  }
+}
+
+@keyframes pane-lock-arrival {
+  0% {
+    inset: -6px;
+    opacity: 0;
+  }
+  45% {
+    inset: 2px;
+    opacity: 1;
+  }
+  75% {
+    inset: 3px;
+    opacity: 0.72;
+  }
+  100% {
+    inset: 3px;
+    opacity: 0;
+  }
+}
+
+@keyframes sidebar-arrow-kick-left {
+  0% {
+    transform: translateX(3px) scale(1.18);
+    color: var(--ansi-cyan);
+    text-shadow: 0 0 6px var(--ansi-cyan);
+  }
+  55% {
+    transform: translateX(-2px) scale(1.06);
+    color: var(--accent-bright);
+    text-shadow: var(--phosphor-glow);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    color: var(--accent);
+    text-shadow: none;
+  }
+}
+
+@keyframes sidebar-arrow-kick-right {
+  0% {
+    transform: translateX(-3px) scale(1.18);
+    color: var(--ansi-cyan);
+    text-shadow: 0 0 6px var(--ansi-cyan);
+  }
+  55% {
+    transform: translateX(2px) scale(1.06);
+    color: var(--accent-bright);
+    text-shadow: var(--phosphor-glow);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    color: var(--accent);
+    text-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-textarea {
+    caret-animation: manual;
+  }
+
+  .tty-entry,
+  .tty-branch,
+  .tty-popup,
+  .tty-tool-flash,
+  .status-shimmer-text,
+  .stream-cursor,
+  .tps-led,
+  .session-running-light,
+  .dock-caret-glyph,
+  .dock-launch-ghost,
+  .dock-transmit-beam-head,
+  .tui-user-turn[data-landing],
+  .tui-user-turn[data-landing]::before,
+  .tui-user-turn[data-landing]::after,
+  .tui-user-turn[data-landing] .tui-prompt-glyph,
+  .tool-status-glyph,
+  .tui-permission-box[data-resolved='false'],
+  .pane-shutter-beam,
+  .pane-dock-seal,
+  .sidebar-fold-arrow,
+  .sidebar-stage,
+  .inspector-stage,
+  .overlay-backdrop,
+  .settings-backdrop,
+  .lightbox-backdrop,
+  .command-palette,
+  .tui-floating-menu,
+  .status-dropdown,
+  .prompt-index,
+  .prompt-nav-preview,
+  .settings-modal,
+  .lightbox-frame,
+  .login-box,
+  .selection-quote-bar,
+  .jump-bottom-btn,
+  .sidebar-add-path-form,
+  .tty-line-insert,
+  .dock-quote-card,
+  .attachment-chip,
+  .tty-buffer-redraw,
+  .tty-buffer-redraw::after,
+  .tty-session-redraw,
+  .tui-permission-box[data-just-resolved='true'],
+  .turn-diff-feedback,
+  .palette-item,
+  .floating-menu-item,
+  .status-dropdown-item,
+  .prompt-index-option,
+  .dock-send-btn,
+  .dock-stop-btn,
+  .tui-copy-btn,
+  .settings-seg-btn,
+  .tty-fold::before,
+  .tty-fold-inner,
+  .turn-process-rail,
+  .thinking-rail,
+  .turn-process-items > *,
+  .turn-diff-file,
+  .plan-items,
+  .plan-item {
+    animation: none !important;
+  }
+
+  .tty-fold,
+  .turn-process-chevron,
+  .thinking-chevron,
+  .plan-bar-head::before,
+  .tui-sidebar,
+  .tui-inspector,
+  .sidebar-stage,
+  .inspector-stage,
+  .sidebar-fold-btn,
+  .sidebar-fold-arrow,
+  .status-caret,
+  button,
+  button::before,
+  button::after {
+    transition: none !important;
+  }
+
+  button:active {
+    transform: none !important;
+  }
+}

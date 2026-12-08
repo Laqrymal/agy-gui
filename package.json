@@ -1,0 +1,56 @@
+{
+  "name": "antigravity-tui-gui",
+  "version": "0.1.0",
+  "description": "Native macOS desktop TUI client for the Antigravity CLI (agy acp)",
+  "license": "MIT",
+  "author": "Laqrymal",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Laqrymal/agy-gui.git"
+  },
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "dev": "concurrently -n server,client -c cyan,yellow \"tsx watch server/index.ts\" \"vite\"",
+    "build": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:all": "npm run build && npm run build:server",
+    "start": "tsx server/index.ts",
+    "electron:start": "npm run build:all && electron .",
+    "backup:app": "python3 scripts/backup-app.py",
+    "prepack:mac": "npm run backup:app",
+    "installer:mac": "bash scripts/make-installer.sh",
+    "pack:mac": "npm run build:all && npx electron-packager . AGY --platform=darwin --arch=arm64 --out=release --overwrite --no-asar --icon=electron/icon.icns --app-bundle-id=com.local.agy-tui --app-category-type=public.app-category.developer-tools --darwin-dark-mode-support --ignore='^/(?!(?:dist|dist-server|electron|node_modules)(?:/|$)|(?:index[.]html|package(?:-lock)?[.]json)$)|/(?:[.]vite(?:-temp)?|[.]DS_Store)(?:/|$)'",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "highlight.js": "^11.11.1",
+    "katex": "^0.16.22",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "remark-parse": "^11.0.0",
+    "unified": "^11.0.5",
+    "ws": "^8.18.2"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@types/express": "^5.0.2",
+    "@types/node": "^22.15.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "electron": "^45.6.1",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

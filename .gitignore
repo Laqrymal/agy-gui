@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-server/
+release/
+backups/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+
+# Local installer build tools (never shipped)
+.tools/

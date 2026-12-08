@@ -1,0 +1,94 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+let imageContext;
+ipcRenderer.on('agy:copy-chat-image', (_event, source) => {
+  const img = imageContext?.image.deref();
+  if (!img?.isConnected || img.currentSrc !== source) return;
+  // The image can move while its menu is open, for example during streaming.
+  let { x, y } = imageContext;
+  if (document.elementFromPoint(x, y) !== img) {
+    img.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    const r = img.getBoundingClientRect();
+    const clip = img.closest('.lightbox-stage, .transcript-scroll')?.getBoundingClientRect();
+    x = (Math.max(0, clip?.left ?? 0, r.left) + Math.min(innerWidth, clip?.right ?? innerWidth, r.right)) / 2;
+    y = (Math.max(0, clip?.top ?? 0, r.top) + Math.min(innerHeight, clip?.bottom ?? innerHeight, r.bottom)) / 2;
+  }
+  if (document.elementFromPoint(x, y) === img) ipcRenderer.send('agy:copy-image-at', x, y);
+});
+
+ipcRenderer.on('agy:quote-selection', () => {
+  window.dispatchEvent(new CustomEvent('agy:quote-selection'));
+});
+
+document.addEventListener('contextmenu', event => {
+  if (!event.isTrusted || !(event.target instanceof Element)) return;
+  imageContext = undefined;
+  const img = event.target;
+  if (img instanceof HTMLImageElement && img.matches('.transcript-scroll .chat-image, .lightbox-img, .attachment-chip img') &&
+      img.complete && img.naturalWidth) {
+    event.preventDefault();
+    // Native context-menu events omit the source of large embedded images.
+    imageContext = { image: new WeakRef(img), x: event.clientX, y: event.clientY };
+    ipcRenderer.send('agy:image-menu', img.currentSrc, img.alt);
+    return;
+  }
+  const row = event.target.closest('.sidebar-ws-list > .ws-item[data-workspace-path]');
+  if (row) {
+    event.preventDefault();
+    ipcRenderer.send('agy:workspace-menu', row.dataset.workspacePath);
+    return;
+  }
+  const link = event.target.closest('.assistant-markdown :is(a, .chat-image-button)[data-file-target]');
+  const workspace = link?.closest('.transcript-scroll')?.dataset.workspacePath;
+  if (link && workspace) {
+    event.preventDefault();
+    ipcRenderer.send('agy:file-link-menu', link.dataset.fileTarget, workspace);
+    return;
+  }
+  const texRoot = event.target.closest('.transcript-scroll .katex-display') ??
+    event.target.closest('.transcript-scroll .katex');
+  if (texRoot) {
+    const ann = texRoot.querySelector('annotation[encoding="application/x-tex"]') ??
+      texRoot.querySelector('.katex-mathml annotation');
+    const tex = ann?.textContent?.trim();
+    if (tex) {
+      event.preventDefault();
+      const sel = window.getSelection();
+      const hasSelection = Boolean(sel && !sel.isCollapsed);
+      const source = texRoot.closest('.tui-user-turn') ? 'user' : 'assistant';
+      ipcRenderer.send('agy:tex-menu', tex, texRoot.classList.contains('katex-display'), hasSelection, source);
+      return;
+    }
+  }
+  const inTranscript = event.target.closest('.transcript-scroll');
+  const sel = window.getSelection();
+  if (inTranscript && !event.target.closest('a') && sel && !sel.isCollapsed && sel.rangeCount > 0 &&
+      inTranscript.contains(sel.getRangeAt(0).startContainer) &&
+      inTranscript.contains(sel.getRangeAt(0).endContainer)) {
+    event.preventDefault();
+    ipcRenderer.send('agy:selection-menu');
+  }
+});
+
+contextBridge.exposeInMainWorld('agyDesktop', {
+  isDesktop: true,
+  platform: process.platform,
+  ...(process.platform === 'darwin' && {
+    setWindowAppearance: (opacity, blur) => ipcRenderer.send('agy:window-appearance', opacity, blur),
+  }),
+  onOpenSettings: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on('agy:open-settings', handler);
+    return () => ipcRenderer.removeListener('agy:open-settings', handler);
+  },
+  onTrayAction: (cb) => {
+    const handler = (_event, action) => cb(action);
+    ipcRenderer.on('agy:tray-action', handler);
+    return () => ipcRenderer.removeListener('agy:tray-action', handler);
+  },
+  onQuoteText: (cb) => {
+    const handler = (_event, text, source) => cb(text, source);
+    ipcRenderer.on('agy:quote-text', handler);
+    return () => ipcRenderer.removeListener('agy:quote-text', handler);
+  },
+});

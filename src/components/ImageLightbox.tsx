@@ -1,0 +1,106 @@
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { usePresence, useRetainedValue, type PresencePhase } from '../hooks/usePresence';
+
+export type Picture = { url: string; name: string; thumbnail?: HTMLImageElement };
+type Point = { x: number; y: number };
+const fit = { scale: 1, x: 0, y: 0 };
+const maximumScale = 8;
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function Viewer({ image, phase, onClose }: { image: Picture; phase: PresencePhase; onClose: () => void }) {
+  const [view, setView] = useState(fit);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const pointers = useRef(new Map<number, Point>());
+  useLayoutEffect(() => {
+    setView(fit);
+    pointers.current.clear();
+  }, [image]);
+
+  const move = useCallback((factor: number, from?: Point, to = from) => {
+    const stage = stageRef.current, img = imageRef.current;
+    if (!stage || !img) return;
+    const rect = stage.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2, centerY = rect.top + rect.height / 2;
+    const width = img.offsetWidth, height = img.offsetHeight;
+    setView(old => {
+      const scale = clamp(old.scale * factor, 1, maximumScale);
+      const ratio = scale / old.scale;
+      // Preserve the image point under the gesture while its center moves.
+      const left = (to?.x ?? centerX) - centerX - ((from?.x ?? centerX) - centerX - old.x) * ratio;
+      const top = (to?.y ?? centerY) - centerY - ((from?.y ?? centerY) - centerY - old.y) * ratio;
+      // Clamp against the fitted picture, not its letterbox margins. Otherwise
+      // the point under the fingers drifts until the image fills the viewport.
+      const maxX = width * (scale - 1) / 2;
+      const maxY = height * (scale - 1) / 2;
+      const x = clamp(left, -maxX, maxX), y = clamp(top, -maxY, maxY);
+      return scale === old.scale && x === old.x && y === old.y ? old : { scale, x, y };
+    });
+  }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current!;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1;
+      const point = { x: event.clientX, y: event.clientY };
+      if (event.ctrlKey) move(Math.exp(-event.deltaY * unit / 100), point);
+      else move(1, point, { x: point.x - event.deltaX * unit, y: point.y - event.deltaY * unit });
+    };
+    // Chromium delivers Mac trackpad magnification as cancellable Ctrl+wheel events.
+    stage.addEventListener('wheel', wheel, { passive: false });
+    const resize = new ResizeObserver(() => move(1));
+    resize.observe(stage);
+    resize.observe(imageRef.current!);
+    return () => { stage.removeEventListener('wheel', wheel); resize.disconnect(); };
+  }, [move]);
+
+  function pointerMove(event: React.PointerEvent) {
+    const active = pointers.current;
+    const before = active.get(event.pointerId);
+    if (!before) return;
+    const after = { x: event.clientX, y: event.clientY };
+    active.set(event.pointerId, after);
+    const other = [...active].find(([id]) => id !== event.pointerId)?.[1];
+    if (!other) move(1, before, after);
+    else if (distance(before, other) > 0) {
+      move(distance(after, other) / distance(before, other), midpoint(before, other), midpoint(after, other));
+    }
+  }
+
+  return (
+    <div className="lightbox-backdrop" data-presence={phase} role="dialog" aria-modal="true" aria-label={image.name}
+      aria-keyshortcuts={image.thumbnail ? 'ArrowLeft ArrowRight Escape' : 'Escape'} onClick={onClose}>
+      <div className="lightbox-frame tty-popup" data-presence={phase} onClick={event => event.stopPropagation()}>
+        <div className="lightbox-toolbar">
+          <span className="lightbox-title" title={image.thumbnail ? '← Previous image · → Next image' : undefined}>IMG :: {image.name}</span>
+          <button type="button" aria-label="Zoom out" disabled={view.scale === 1} onClick={() => move(1 / 1.5)}>−</button>
+          <button type="button" aria-label="Fit image" title="Reset to fit" onClick={() => setView(fit)}>Fit · {Math.round(view.scale * 100)}%</button>
+          <button type="button" aria-label="Zoom in" disabled={view.scale === maximumScale} onClick={() => move(1.5)}>+</button>
+          <button type="button" className="tui-copy-btn" autoFocus aria-label="Close image" onClick={onClose}>[ESC]</button>
+        </div>
+        <div ref={stageRef} className="lightbox-stage" data-zoomed={view.scale > 1}
+          onPointerDown={event => {
+            if (event.button !== 0 || pointers.current.size >= 2) return;
+            pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={pointerMove}
+          onLostPointerCapture={event => pointers.current.delete(event.pointerId)}
+        >
+          <img ref={imageRef} className="lightbox-img" src={image.url} alt={image.name}
+            draggable={false} referrerPolicy="no-referrer"
+            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ImageLightbox({ image, onClose }: { image: Picture | null; onClose: () => void }) {
+  const { mounted, phase } = usePresence(Boolean(image), 135, 175);
+  const shown = useRetainedValue(image, mounted);
+  return mounted && shown ? <Viewer image={shown} phase={phase} onClose={onClose} /> : null;
+}
