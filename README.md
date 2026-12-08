@@ -1,6 +1,6 @@
-# AGY — Desktop TUI for Antigravity CLI
+# AGY — Desktop GUI for Antigravity CLI
 
-A native macOS desktop interface for the Antigravity CLI (`agy`), combining a crisp terminal-inspired aesthetic with multi-workspace session management, isolated standalone chats, live telemetry, and Git inspection.
+A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp terminal-inspired aesthetic with multi-workspace session management, isolated standalone chats, live telemetry, and Git inspection.
 
 > **Disclaimer:** AGY is an independent, unofficial community desktop client built on top of the official `agy acp` (Agent Client Protocol) stdio interface. It is not affiliated with or endorsed by Google.
 
