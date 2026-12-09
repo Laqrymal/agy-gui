@@ -10,6 +10,7 @@ import type {
   QueuedPromptItem,
   QuoteItem,
   SlashCommandItem,
+  SwarmSnapshot,
   UsageInfo,
   WorkspaceFileEntry,
 } from '../types/acp';
@@ -17,6 +18,7 @@ import { EffortSlider } from './EffortSlider';
 import { FileMentionMenu } from './FileMentionMenu';
 import { QuoteTray } from './QuoteTray';
 import { SlashMenu } from './SlashMenu';
+import { aliveWorkerCount, isSwarmActive } from './SwarmBoard';
 import { ActivityWaveform, DecodeText } from './TerminalWidgets';
 
 interface InputDockProps {
@@ -61,6 +63,7 @@ interface InputDockProps {
   gitEnabled?: boolean;
   showGitBranch?: boolean;
   gitBadge?: GitStatusBadge;
+  swarm?: SwarmSnapshot | null;
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -112,6 +115,7 @@ export const InputDock: React.FC<InputDockProps> = ({
   gitEnabled = true,
   showGitBranch = true,
   gitBadge,
+  swarm = null,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [openDropdown, setOpenDropdown] = useState<'model' | null>(null);
@@ -739,6 +743,35 @@ export const InputDock: React.FC<InputDockProps> = ({
 
         <div className="status-right">
           <ActivityWaveform active={isStreaming} />
+
+          {swarm && (() => {
+            const swarmOn = isSwarmActive(swarm);
+            const liveWorkers = aliveWorkerCount(swarm);
+            return (
+              <button
+                type="button"
+                className="quiet-link status-swarm-btn"
+                data-active={inspectorTab === 'swarm'}
+                data-working={swarm.counts.working > 0 ? 'true' : 'false'}
+                data-ended={!swarmOn ? 'true' : 'false'}
+                onClick={() => onSelectInspector(inspectorTab === 'swarm' ? 'scope' : 'swarm')}
+                title={
+                  swarmOn
+                    ? `Live Swarm (${swarm.counts.working} working · ${liveWorkers} active workers) — click for side panel or ⌥S for board`
+                    : 'Swarm ended (all workers stopped/killed) — click to review archived board posts'
+                }
+              >
+                <span
+                  className="swarm-live-dot swarm-live-dot-sm"
+                  data-active={swarm.counts.working > 0 ? 'true' : 'false'}
+                  aria-hidden="true"
+                />
+                <span>
+                  {swarmOn ? `swarm:${swarm.counts.working}/${liveWorkers || swarm.members.length}` : 'swarm:ended'}
+                </span>
+              </button>
+            );
+          })()}
 
           {gitEnabled && (
             <button

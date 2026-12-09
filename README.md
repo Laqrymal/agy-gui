@@ -27,6 +27,9 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
   - Start **standalone chats** in a dedicated sidebar section — each standalone chat runs in its own isolated hidden directory (`~/.gemini/antigravity-cli/standalone/<id>/`) so files never leak between conversations, and deleting a standalone chat removes its sandbox directory cleanly.
   - **Drag-and-drop reordering** for workspaces, workspace sessions, and standalone chats (persisted locally).
   - **Inline session management**: rename (`✎`), 2-step delete (`× → del?`), fork (`/fork`), running/unread indicators, and background workspace preloading.
+- **Live Swarm Status Board**
+  - Real-time watcher for active `/swarm` sessions (`swarm.json`, `members.json`, `plan.json`, `board.jsonl`), pushing live worker states and posts over WebSocket.
+  - Persistent compact status strip docked above the composer while workers are active (auto-hides once all workers are terminated), side-by-side Swarm inspector panel, and full-screen 3-pane board (`Option+S` or `/swarm board`) with member filtering, auto-follow (`f`), and full Markdown/KaTeX post reader.
 - **CLI-Compatible Mid-Turn Queueing & Steering**
   - Send follow-up messages while the agent is streaming — queue for the next turn or steer immediately, toggled live with `Option+M` (synced with `~/.gemini/antigravity-cli/settings.json`).
   - Press `ArrowUp` on an empty prompt to pop and edit the last queued message.
@@ -50,7 +53,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 
 ## Install (macOS DMG)
 
-1. Download **`AGY-0.1.0-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
+1. Download **`AGY-0.1.1-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
 2. Open the `.dmg` and drag **`AGY.app`** into **`Applications`**.
 3. **First launch (ad-hoc signed build):** Because this release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS Gatekeeper will quarantine downloaded copies. To open it safely:
    - Run once in Terminal:
@@ -69,6 +72,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 | `Cmd+B` | Toggle left sidebar |
 | `Cmd+,` | Open Settings |
 | `Option+M` | Toggle mid-turn message policy (queue vs. steer immediately) |
+| `Option+S` | Toggle full-screen live Swarm Board (when session has a swarm) |
 | `Enter` / `Shift+Enter` | Send message / insert newline |
 | `ArrowUp` (empty input) | Pop last queued message into the editor |
 | `Esc` | Interrupt active turn / cancel inline action |

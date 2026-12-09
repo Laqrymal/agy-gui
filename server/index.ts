@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { AcpBridge } from './acp-bridge.js';
+import { SwarmWatchManager, readSwarmSnapshot } from './swarm-api.js';
 import {
   applyGitStash,
   captureWorktreeSnapshot,
@@ -150,6 +151,7 @@ export async function startAgyServer(
   const QUOTA_POLL_INTERVAL_MS = 60_000;
   const QUOTA_POST_TURN_DELAY_MS = 600;
   const acp = new AcpBridge();
+  const swarmWatcher = new SwarmWatchManager();
   const usage = createAgyUsageService({
     defaultFreshMs: QUOTA_PASSIVE_FRESH_MS,
     onUpdate: (quota) => {
@@ -473,6 +475,16 @@ export async function startAgyServer(
     res.sendFile(fullPath);
   });
 
+  app.get('/api/swarm/:sessionId', async (req, res) => {
+    try {
+      const sessionId = String(req.params.sessionId || '').trim();
+      const swarm = await readSwarmSnapshot(sessionId);
+      res.json({ ok: true, swarm });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   app.get('/api/agy/settings', async (_req, res) => {
     try {
       const settings = await getAgySettings();
@@ -534,6 +546,34 @@ export async function startAgyServer(
   const sessionCwds = new Map<string, string>();
 
   wss.on('connection', (ws) => {
+    let unwatchSwarm: (() => void) | null = null;
+    let watchedSwarmSessionId: string | null = null;
+
+    const setSwarmWatch = (sessionId: string | null) => {
+      const nextId = sessionId && sessionId.trim() ? sessionId.trim() : null;
+      if (nextId === watchedSwarmSessionId) return;
+      if (unwatchSwarm) {
+        unwatchSwarm();
+        unwatchSwarm = null;
+      }
+      watchedSwarmSessionId = nextId;
+      if (!nextId) {
+        sendTo(ws, { type: 'swarm_state', sessionId: null, swarm: null });
+        return;
+      }
+      unwatchSwarm = swarmWatcher.subscribe(nextId, (swarm) => {
+        sendTo(ws, { type: 'swarm_state', sessionId: nextId, swarm });
+      });
+    };
+
+    ws.on('close', () => {
+      if (unwatchSwarm) {
+        unwatchSwarm();
+        unwatchSwarm = null;
+      }
+      watchedSwarmSessionId = null;
+    });
+
     sendTo(ws, {
       type: 'hello',
       defaultCwd,
@@ -564,6 +604,12 @@ export async function startAgyServer(
       const clientReqId = msg.reqId;
 
       try {
+        if (type === 'watch_swarm') {
+          const targetId = typeof msg.sessionId === 'string' && msg.sessionId.trim() ? msg.sessionId.trim() : null;
+          setSwarmWatch(targetId);
+          return;
+        }
+
         if (type === 'init_acp') {
           await acp.ensureStarted();
           sendTo(ws, {
@@ -769,6 +815,7 @@ export async function startAgyServer(
       clearTimeout(postTurnQuotaTimer);
       postTurnQuotaTimer = null;
     }
+    swarmWatcher.stop();
     const stoppedChildren = Promise.all([acp.disposeAsync(), usage.stop()]);
     for (const client of wss.clients) {
       client.terminate();

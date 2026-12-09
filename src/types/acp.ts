@@ -3,7 +3,7 @@ import type { ThinkingVerb } from '../data/thinkingVerbs.js';
 export type ThemeId = 'obsidian-amber' | 'cytus-os' | 'phosphor-slate' | 'chalkboard-light';
 export type FontMode = 'tui-mono' | 'hybrid-prose';
 export type ConversationWidth = 'compact' | 'standard' | 'wide' | 'full';
-export type InspectorTab = 'scope' | 'diff' | 'context' | 'usage' | 'shortcuts' | null;
+export type InspectorTab = 'scope' | 'swarm' | 'diff' | 'context' | 'usage' | 'shortcuts' | null;
 
 export const NEW_SESSION_MODE = 'auto';
 
@@ -317,6 +317,67 @@ export interface QuotaUsageResponse {
   error?: string;
   stale?: boolean;
   refreshing?: boolean;
+}
+
+export type SwarmMemberState = 'working' | 'waiting' | 'stopped' | 'killed';
+
+export interface SwarmMemberInfo {
+  name: string;
+  conversationId: string;
+  role: 'coordinator' | 'worker' | string;
+  state: SwarmMemberState;
+  phase: string;
+  wakeMode: string;
+  model: string;
+  workspaceMode: string;
+  killed: boolean;
+  lastReadSeq: number;
+  waitSince: number;
+  task?: string;
+  lastPostSeq?: number;
+  lastPostTime?: string;
+}
+
+export interface SwarmBoardPost {
+  seq: number;
+  agent: string;
+  text: string;
+  time: string;
+  kind: string;
+  requestId?: string;
+  mentions: string[];
+}
+
+export interface SwarmPlanThread {
+  id: string;
+  title: string;
+  goal: string;
+  tasks: string[];
+}
+
+export interface SwarmPlanInfo {
+  goalTitle: string;
+  goalLine: string;
+  tasks: Record<string, string>;
+  threads: SwarmPlanThread[];
+}
+
+export interface SwarmSnapshot {
+  swarmId: string;
+  title: string;
+  createdAt?: string;
+  backend?: string;
+  updatedAt: number;
+  members: SwarmMemberInfo[];
+  posts: SwarmBoardPost[];
+  plan?: SwarmPlanInfo;
+  counts: {
+    working: number;
+    waiting: number;
+    stopped: number;
+    killed: number;
+    totalPosts: number;
+  };
 }
 
 export type ToolExecutionPolicy =

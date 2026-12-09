@@ -17,6 +17,7 @@ import type {
   QueuedPromptItem,
   QuotaUsageResponse,
   SessionSummary,
+  SwarmSnapshot,
   TurnGitDiff,
   TurnUsage,
 } from '../types/acp';
@@ -163,6 +164,7 @@ export function useAcpClient(
   const sendPromptToSessionRef = useRef<(sessionId: string, text: string, attachments: AttachmentItem[]) => boolean>(() => false);
   const [quotaData, setQuotaData] = useState<QuotaUsageResponse | null>(() => readStoredQuota());
   const [quotaRefreshing, setQuotaRefreshing] = useState(false);
+  const [swarm, setSwarm] = useState<SwarmSnapshot | null>(null);
   const quotaDataRef = useRef<QuotaUsageResponse | null>(quotaData);
   quotaDataRef.current = quotaData;
   const quotaFetchInFlight = useRef(false);
@@ -467,6 +469,7 @@ export function useAcpClient(
       setLocalStandaloneSessions([]);
       selectedRequest.current = null;
       setPendingSession(null);
+      setSwarm(null);
       autoInit.current = false;
     }
 
@@ -507,6 +510,13 @@ export function useAcpClient(
           const active = Boolean(msg.refreshing);
           if (!active) clearQuotaSafetyTimer();
           setQuotaRefreshing(active);
+          return;
+        }
+        if (msg.type === 'swarm_state') {
+          const targetId = typeof msg.sessionId === 'string' ? msg.sessionId : '';
+          if (targetId === visible.current.id) {
+            setSwarm((msg.swarm as SwarmSnapshot | null | undefined) ?? null);
+          }
           return;
         }
         if (msg.type === 'acp_status') {
@@ -1255,11 +1265,17 @@ export function useAcpClient(
     : undefined;
   const submitStatus = !wsConnected ? 'reconnecting…' : pendingStatusText ? pendingStatusText :
     !acpReady || !view.id ? 'waiting for session…' : isSteeringActive ? 'steering…' : view.cancelling ? 'cancelling…' : undefined;
+  useEffect(() => {
+    setSwarm(null);
+    if (!wsConnected) return;
+    sendWs({ type: 'watch_swarm', sessionId: view.id || null });
+  }, [wsConnected, view.id, sendWs]);
+
   return {
     wsConnected, acpReady, acpError, agentInfo, tierName, defaultCwd, standaloneRoot, isStandaloneSession, cwd: view.cwd, pendingCwd, pendingSession, switchingSession, submitStatus,
     reportSystemError, sessionId: view.id || null, sessionTitle: view.title, sessions: listedSessions, runningSessions, unreadSessions, deletingSessions,
     configOptions: view.config, commands, entries: view.entries, queuedPrompts: activeQueuedPrompts,
-    plan: view.plan, usage: view.usage, quotaData, quotaRefreshing, refreshQuota, isStreaming: view.turn !== null, turnStartedAt: view.startedAt,
+    plan: view.plan, swarm, usage: view.usage, quotaData, quotaRefreshing, refreshQuota, isStreaming: view.turn !== null, turnStartedAt: view.startedAt,
     activeVerb: isSteeringActive ? 'Steering…' : view.cancelling ? 'Cancelling…' : view.activity,
     sendPrompt, enqueuePrompt, removeQueuedPrompt, popLastQueuedPrompt, steerQueuedPrompt, cancelTurn, respondPermission,
     setConfigOption, createNewSession, createStandaloneSession, forkSession, selectSession, renameSession, deleteSession, selectWorkspace, markTurnDiffReverted, refreshSessions: () => sendWs({ type: 'session_list' })

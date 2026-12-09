@@ -4,6 +4,8 @@ import type { TokenRateMetrics } from '../hooks/useTokenRate';
 import type {
   InspectorTab,
   QuotaUsageResponse,
+  SwarmMemberInfo,
+  SwarmSnapshot,
   TranscriptEntry,
   UsageInfo,
 } from '../types/acp';
@@ -11,6 +13,7 @@ import { PaneLock } from './AmbientFx';
 import { GeminiPortrait } from './GeminiPortrait';
 import { GitPanel } from './GitPanel';
 import { PhysicsSculpture } from './PhysicsSculpture';
+import { SwarmSidePanel } from './SwarmBoard';
 import { TelemetryRail } from './TelemetryRail';
 import { BrailleSpinner, renderAsciiBar } from './TerminalWidgets';
 
@@ -20,6 +23,10 @@ interface InspectorDrawerProps {
   motionEpoch?: number;
   onSelectTab: (tab: InspectorTab) => void;
   cwd: string;
+  activeSessionId?: string | null;
+  swarm?: SwarmSnapshot | null;
+  onOpenSwarmBoard?: (focusSeq?: number) => void;
+  onOpenSwarmMember?: (member: SwarmMemberInfo) => void;
   usage: UsageInfo;
   quotaData: QuotaUsageResponse | null;
   quotaRefreshing?: boolean;
@@ -56,6 +63,7 @@ const SHORTCUTS = [
   { keys: ['Esc'], desc: 'Interrupt stream or close panel' },
   { keys: ['Ctrl', 'O'], desc: 'Toggle all thinking & tool folds' },
   { keys: ['Ctrl', 'R'], desc: 'Toggle Git Diff inspector pane' },
+  { keys: ['⌥', 'S'], desc: 'Toggle full-screen live Swarm Board' },
   { keys: ['Ctrl', 'K'], desc: 'Quick-approve active permission' },
   { keys: ['1', '2', '3'], desc: 'Choose permission option' },
   { keys: ['⌘', 'K'], desc: 'Open fzf Command Palette' },
@@ -71,6 +79,10 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   motionEpoch = 0,
   onSelectTab,
   cwd,
+  activeSessionId = null,
+  swarm = null,
+  onOpenSwarmBoard,
+  onOpenSwarmMember,
   usage,
   quotaData,
   quotaRefreshing = false,
@@ -197,6 +209,22 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             >
               <span className="tty-tab-idx" aria-hidden="true">3:</span>keys
             </button>
+            {swarm && (
+              <button
+                type="button"
+                className="quiet-link inspector-swarm-tab"
+                data-active={displayTab === 'swarm'}
+                data-working={swarm.counts.working > 0 ? 'true' : 'false'}
+                onClick={() => onSelectTab('swarm')}
+                title="Live Swarm status panel"
+              >
+                <span className="tty-tab-idx" aria-hidden="true">4:</span>
+                swarm
+                {swarm.counts.working > 0 && (
+                  <span className="inspector-swarm-badge">({swarm.counts.working})</span>
+                )}
+              </button>
+            )}
           </div>
 
           <button
@@ -247,6 +275,15 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               Git features are disabled in Settings (⌘, → Git).
             </div>
           )
+        )}
+
+        {displayTab === 'swarm' && (
+          <SwarmSidePanel
+            swarm={swarm}
+            activeSessionId={activeSessionId}
+            onOpenBoard={(seq) => onOpenSwarmBoard?.(seq)}
+            onOpenMember={onOpenSwarmMember}
+          />
         )}
 
         {displayTab === 'context' && (

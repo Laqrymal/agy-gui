@@ -98,5 +98,6 @@ export const DEFAULT_ACP_COMMANDS: SlashCommandItem[] = [
   { name: 'grill-me', description: 'Align on design trade-offs through a quick structured interview', source: 'acp' },
   { name: 'boost', description: 'Deep multi-perspective reasoning with rigorous verification', source: 'acp' },
   { name: 'teamwork', description: 'Coordinate parallel subagents across independent tasks', source: 'acp' },
+  { name: 'swarm', description: 'Coordinate a swarm team (/swarm <goal> or /swarm board)', source: 'acp' },
   { name: 'schedule', description: 'Set up a recurring cron check or delayed timer', source: 'acp' },
 ];

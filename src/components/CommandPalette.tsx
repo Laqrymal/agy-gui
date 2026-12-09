@@ -26,6 +26,8 @@ interface CommandPaletteProps {
   onOpenContext: () => void;
   onOpenUsage: () => void;
   onOpenShortcuts: () => void;
+  hasSwarm?: boolean;
+  onOpenSwarmBoard?: () => void;
   onCycleTheme: () => void;
   onToggleFont: () => void;
   onToggleCrt: () => void;
@@ -50,6 +52,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenContext,
   onOpenUsage,
   onOpenShortcuts,
+  hasSwarm = false,
+  onOpenSwarmBoard,
   onCycleTheme,
   onToggleFont,
   onToggleCrt,
@@ -77,6 +81,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       { id: 'pick-folder', label: 'Add Workspace Directory (Finder or /workspace <path>)', hint: '/workspace', tag: 'DIR', run: onPickFolder },
       { id: 'fork-session', label: 'Fork Active Session Branch', hint: '/fork', tag: 'CMD', run: onForkSession },
       { id: 'open-scope', label: 'Open [03] Physics Sculpture & Telemetry Scope', hint: '/scope', tag: 'PANE', run: onOpenScope },
+      ...(hasSwarm && onOpenSwarmBoard
+        ? [{ id: 'open-swarm-board', label: 'Open Live Swarm Status Board', hint: '⌥S · /swarm board', tag: 'SWARM', run: onOpenSwarmBoard }]
+        : []),
       { id: 'cycle-art', label: 'Next Ambient Physics Sculpture (50-item deck)', hint: '/art', tag: 'FX', run: onCycleSculpture },
       { id: 'open-diff', label: 'Open [03] Git Workbench (Diff, Stage, Commit, Log, Branches, Stash)', hint: 'Ctrl+R · /git', tag: 'GIT', run: onOpenDiff },
       { id: 'open-context', label: 'Open [03] Context Window Meter', hint: '/context', tag: 'PANE', run: onOpenContext },
@@ -128,6 +135,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onToggleSidebar,
     onToggleAllFolds,
     onOpenShortcuts,
+    hasSwarm,
+    onOpenSwarmBoard,
     onSelectSession,
   ]);
 

@@ -380,7 +380,7 @@ const MessageSlice = React.memo(({ source, defer = false, track }: { source: str
   </div>
 ));
 
-const MessageMarkdown = React.memo(({ text }: { text: string }) => {
+export const MessageMarkdown = React.memo(({ text }: { text: string }) => {
   const processed = useMemo(() => normalizeMathDelimiters(text), [text]);
   const cache = useRef<MarkdownChunks | undefined>(undefined);
   const chunks = useMemo(() => splitMarkdown(processed, cache.current), [processed]);

@@ -15,6 +15,7 @@ import { InspectorDrawer } from './components/InspectorDrawer';
 import { LoginScreen } from './components/LoginScreen';
 import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { Sidebar, type SessionScope } from './components/Sidebar';
+import { isSwarmActive, SwarmBoardModal, SwarmStatusStrip } from './components/SwarmBoard';
 import { TopBar } from './components/TopBar';
 import { PlanTracker } from './components/PlanTracker';
 import { Transcript } from './components/Transcript';
@@ -40,6 +41,7 @@ import type {
   InspectorTab,
   QueuedMessagePolicy,
   QuoteItem,
+  SwarmMemberInfo,
   ThemeId,
   TrayAction,
   WorkspaceFileEntry,
@@ -166,6 +168,8 @@ export const App: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
+  const [swarmBoardOpen, setSwarmBoardOpen] = useState(false);
+  const [swarmBoardFocusSeq, setSwarmBoardFocusSeq] = useState<number | null>(null);
 
   const openSettingsTo = useCallback((sec: SettingsSection = 'general') => {
     setSettingsSection(sec);
@@ -815,6 +819,26 @@ export const App: React.FC = () => {
         case 'font':
           toggleFontMode();
           return true;
+        case 'swarm': {
+          if (argLower === 'board') {
+            if (acp.swarm) {
+              setSwarmBoardFocusSeq(null);
+              setSwarmBoardOpen(true);
+            } else {
+              acp.reportSystemError('No active swarm in this session. Start one with /swarm <goal>.');
+            }
+            return true;
+          }
+          if (argLower === 'panel') {
+            if (acp.swarm) {
+              setInspectorTab('swarm');
+            } else {
+              acp.reportSystemError('No active swarm in this session. Start one with /swarm <goal>.');
+            }
+            return true;
+          }
+          return false;
+        }
         default:
           return false;
       }
@@ -934,9 +958,34 @@ export const App: React.FC = () => {
     return deduped.slice(-50);
   }, [acp.entries, promptHistory]);
 
+  const openSwarmBoard = useCallback((focusSeq?: number) => {
+    if (!acp.swarm) return;
+    setSwarmBoardFocusSeq(focusSeq ?? null);
+    setSwarmBoardOpen(true);
+  }, [acp.swarm]);
+
+  const handleOpenSwarmMember = useCallback((member: SwarmMemberInfo) => {
+    if (!member.conversationId) return;
+    setSwarmBoardOpen(false);
+    acp.selectSession({
+      sessionId: member.conversationId,
+      cwd: acp.cwd,
+      title: `@${member.name}`,
+      updatedAt: new Date().toISOString(),
+    });
+  }, [acp]);
+
+  useEffect(() => {
+    if (!acp.swarm) {
+      setSwarmBoardOpen(false);
+      setSwarmBoardFocusSeq(null);
+      setInspectorTab((curr) => (curr === 'swarm' ? 'scope' : curr));
+    }
+  }, [acp.swarm]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (lightboxImage?.thumbnail && !settingsOpen && !paletteOpen &&
+      if (lightboxImage?.thumbnail && !settingsOpen && !paletteOpen && !swarmBoardOpen &&
           !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
           (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
@@ -979,9 +1028,19 @@ export const App: React.FC = () => {
         toggleQueuedPolicy();
         return;
       }
+      if (e.altKey && !e.metaKey && !e.ctrlKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's')) {
+        if (acp.swarm) {
+          e.preventDefault();
+          setSwarmBoardFocusSeq(null);
+          setSwarmBoardOpen((v) => !v);
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         if (lightboxImage) {
           setLightboxImage(null);
+        } else if (swarmBoardOpen) {
+          setSwarmBoardOpen(false);
         } else if (settingsOpen) {
           setSettingsOpen(false);
         } else if (paletteOpen) {
@@ -996,7 +1055,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [acp, inspectorTab, lightboxImage, paletteOpen, previewChatImage, settingsOpen, toggleAllFolds, toggleQueuedPolicy]);
+  }, [acp, inspectorTab, lightboxImage, paletteOpen, previewChatImage, settingsOpen, swarmBoardOpen, toggleAllFolds, toggleQueuedPolicy]);
 
   const handleDragEnter = (e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes('Files')) return;
@@ -1145,7 +1204,7 @@ export const App: React.FC = () => {
           <Transcript
             sessionId={acp.sessionId}
             loadingSession={acp.pendingSession && (!acp.pendingSession.isStartup || Boolean(acp.sessionId)) ? acp.pendingSession : null}
-            promptShortcutsEnabled={!lightboxImage && !settingsOpen && !paletteOpen}
+            promptShortcutsEnabled={!lightboxImage && !settingsOpen && !paletteOpen && !swarmBoardOpen}
             entries={acp.entries}
             plan={acp.plan}
             isStreaming={acp.isStreaming}
@@ -1174,6 +1233,16 @@ export const App: React.FC = () => {
           />
 
           {acp.isStreaming && acp.plan.length > 0 && <PlanTracker key={acp.sessionId} plan={acp.plan} live />}
+          {acp.swarm && isSwarmActive(acp.swarm) && (
+            <SwarmStatusStrip
+              swarm={acp.swarm}
+              inspectorTabActive={inspectorTab === 'swarm'}
+              onToggleSidePanel={() =>
+                setInspectorTab((curr) => (curr === 'swarm' ? 'scope' : 'swarm'))
+              }
+              onOpenBoard={openSwarmBoard}
+            />
+          )}
           <InputDock
             value={inputValue}
             onChange={setInputValue}
@@ -1217,6 +1286,7 @@ export const App: React.FC = () => {
             gitEnabled={gitPrefs.enabled}
             showGitBranch={gitPrefs.showStatusBarBranch}
             gitBadge={gitBadge}
+            swarm={acp.swarm}
           />
         </main>
 
@@ -1226,6 +1296,10 @@ export const App: React.FC = () => {
           motionEpoch={rightRailMotion.motionEpoch}
           onSelectTab={setInspectorTab}
           cwd={acp.cwd}
+          activeSessionId={acp.sessionId}
+          swarm={acp.swarm}
+          onOpenSwarmBoard={openSwarmBoard}
+          onOpenSwarmMember={handleOpenSwarmMember}
           usage={acp.usage}
           quotaData={acp.quotaData}
           quotaRefreshing={acp.quotaRefreshing}
@@ -1257,6 +1331,8 @@ export const App: React.FC = () => {
         onOpenContext={() => setInspectorTab('context')}
         onOpenUsage={() => setInspectorTab('usage')}
         onOpenShortcuts={() => setInspectorTab('shortcuts')}
+        hasSwarm={Boolean(acp.swarm)}
+        onOpenSwarmBoard={() => openSwarmBoard()}
         onCycleTheme={cycleTheme}
         onToggleFont={toggleFontMode}
         onToggleCrt={toggleCrt}
@@ -1317,6 +1393,14 @@ export const App: React.FC = () => {
       />
 
       <DropOverlay visible={dragActive} />
+      <SwarmBoardModal
+        open={swarmBoardOpen}
+        swarm={acp.swarm}
+        activeSessionId={acp.sessionId}
+        initialPostSeq={swarmBoardFocusSeq}
+        onClose={() => setSwarmBoardOpen(false)}
+        onOpenMember={handleOpenSwarmMember}
+      />
       <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
     </div>
   );
