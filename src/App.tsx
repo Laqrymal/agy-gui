@@ -13,6 +13,7 @@ import { ImageLightbox, type Picture } from './components/ImageLightbox';
 import { InputDock } from './components/InputDock';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { LoginScreen } from './components/LoginScreen';
+import { ResizeHandle } from './components/ResizeHandle';
 import { SettingsModal, type SettingsSection } from './components/SettingsModal';
 import { Sidebar, type SessionScope } from './components/Sidebar';
 import { isSwarmActive, SwarmBoardModal, SwarmStatusStrip } from './components/SwarmBoard';
@@ -21,6 +22,7 @@ import { PlanTracker } from './components/PlanTracker';
 import { Transcript } from './components/Transcript';
 import { useAcpClient } from './hooks/useAcpClient';
 import { useGitBadge, useGitPreferences } from './hooks/useGitPreferences';
+import { clampValue, PANEL_LIMITS, usePanelLayout } from './hooks/usePanelLayout';
 import { useSidebarMotion } from './hooks/useSidebarMotion';
 import { useTokenRate } from './hooks/useTokenRate';
 import { useAppearance } from './hooks/useAppearance';
@@ -140,6 +142,13 @@ export const App: React.FC = () => {
 
   const { appearance, hydrateAppearance, updateAppearance, appearanceError } = useAppearance();
   const { gitPrefs, hydrateGitPrefs, updateGitPrefs } = useGitPreferences();
+  const {
+    layout: panelLayout,
+    resizingAxis,
+    setResizingAxis,
+    setPanelValue,
+    resetPanelValue,
+  } = usePanelLayout();
   const [queuedPolicy, setQueuedPolicy] = useState<QueuedMessagePolicy>('next-invocation');
   const [gitRefreshSignal, setGitRefreshSignal] = useState(0);
   const bumpGitRefresh = useCallback(() => setGitRefreshSignal((n) => n + 1), []);
@@ -1094,6 +1103,45 @@ export const App: React.FC = () => {
     setAuthGate('authenticated');
   }, []);
 
+  const getSidebarWidth = useCallback(
+    () => document.getElementById('sessions-sidebar')?.getBoundingClientRect().width ?? PANEL_LIMITS.sidebar.default,
+    []
+  );
+
+  const handleResizeSidebar = useCallback(
+    (startSize: number, delta: number) => {
+      const inspW =
+        inspectorTab !== null
+          ? document.getElementById('inspector-sidebar')?.getBoundingClientRect().width ?? PANEL_LIMITS.inspector.default
+          : 0;
+      const maxW = Math.min(
+        PANEL_LIMITS.sidebar.max,
+        Math.max(PANEL_LIMITS.sidebar.min, window.innerWidth - PANEL_LIMITS.minMainWidth - inspW)
+      );
+      setPanelValue('sidebarWidth', clampValue(startSize + delta, PANEL_LIMITS.sidebar.min, maxW));
+    },
+    [inspectorTab, setPanelValue]
+  );
+
+  const getInspectorWidth = useCallback(
+    () => document.getElementById('inspector-sidebar')?.getBoundingClientRect().width ?? PANEL_LIMITS.inspector.default,
+    []
+  );
+
+  const handleResizeInspector = useCallback(
+    (startSize: number, delta: number) => {
+      const sideW = !sidebarCollapsed
+        ? document.getElementById('sessions-sidebar')?.getBoundingClientRect().width ?? PANEL_LIMITS.sidebar.default
+        : 0;
+      const maxW = Math.min(
+        PANEL_LIMITS.inspector.max,
+        Math.max(PANEL_LIMITS.inspector.min, window.innerWidth - PANEL_LIMITS.minMainWidth - sideW)
+      );
+      setPanelValue('inspectorWidth', clampValue(startSize - delta, PANEL_LIMITS.inspector.min, maxW));
+    },
+    [setPanelValue, sidebarCollapsed]
+  );
+
   return (
     <div
       className="app-shell"
@@ -1104,6 +1152,7 @@ export const App: React.FC = () => {
       data-fx={fxLevel}
       data-desktop-mac={isDesktopMac ? 'true' : 'false'}
       data-streaming={acp.isStreaming ? 'true' : 'false'}
+      data-resizing={resizingAxis ? 'true' : undefined}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -1181,7 +1230,27 @@ export const App: React.FC = () => {
           onAddWorkspaceByPath={handleAddWorkspaceByPath}
           onRemoveWorkspace={handleRemoveWorkspace}
           onOpenSettings={() => openSettingsTo('general')}
+          width={panelLayout.sidebarWidth}
+          workspacesHeight={panelLayout.workspacesHeight}
+          standaloneHeight={panelLayout.standaloneHeight}
+          onResizeWorkspaces={(h) => setPanelValue('workspacesHeight', h)}
+          onResetWorkspacesHeight={() => resetPanelValue('workspacesHeight')}
+          onResizeStandalone={(h) => setPanelValue('standaloneHeight', h)}
+          onResetStandaloneHeight={() => resetPanelValue('standaloneHeight')}
+          onResizingChange={setResizingAxis}
         />
+
+        {!sidebarCollapsed && leftRailMotion.phase === 'open' && (
+          <ResizeHandle
+            axis="x"
+            edge="sidebar"
+            label="Resize left sidebar width"
+            getStartSize={getSidebarWidth}
+            onResize={handleResizeSidebar}
+            onReset={() => resetPanelValue('sidebarWidth')}
+            onActiveChange={setResizingAxis}
+          />
+        )}
 
         <main className="main-workspace">
           {leftRailMotion.sealEpoch > 0 && (
@@ -1287,8 +1356,25 @@ export const App: React.FC = () => {
             showGitBranch={gitPrefs.showStatusBarBranch}
             gitBadge={gitBadge}
             swarm={acp.swarm}
+            composerHeight={panelLayout.composerHeight}
+            onResizeComposer={(h) => setPanelValue('composerHeight', h)}
+            onResetComposerHeight={() => resetPanelValue('composerHeight')}
+            onResizingChange={setResizingAxis}
           />
         </main>
+
+        {inspectorTab !== null && rightRailMotion.phase === 'open' && (
+          <ResizeHandle
+            axis="x"
+            edge="inspector"
+            label="Resize right inspector width"
+            getStartSize={getInspectorWidth}
+            onResize={handleResizeInspector}
+            onReset={() => resetPanelValue('inspectorWidth')}
+            keyboardSign={-1}
+            onActiveChange={setResizingAxis}
+          />
+        )}
 
         <InspectorDrawer
           activeTab={inspectorTab}
@@ -1313,6 +1399,7 @@ export const App: React.FC = () => {
           gitIncludeUntracked={gitPrefs.includeUntracked}
           gitRefreshSignal={gitRefreshSignal}
           onGitMutated={bumpGitRefresh}
+          width={panelLayout.inspectorWidth}
         />
       </div>
 

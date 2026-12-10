@@ -26,6 +26,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
   - Pin multiple project workspaces in the sidebar, switch instantly with a CLI loading canvas, and filter sessions by `this` workspace or `all`.
   - Start **standalone chats** in a dedicated sidebar section — each standalone chat runs in its own isolated hidden directory (`~/.gemini/antigravity-cli/standalone/<id>/`) so files never leak between conversations, and deleting a standalone chat removes its sandbox directory cleanly.
   - **Drag-and-drop reordering** for workspaces, workspace sessions, and standalone chats (persisted locally).
+  - **Draggable panel boundaries**: resize the left sidebar width, right Observatory/inspector width, `workspaces` and `standalone` section heights, and prompt composer height by dragging any divider (persisted locally; double-click any divider to reset).
   - **Inline session management**: rename (`✎`), 2-step delete (`× → del?`), fork (`/fork`), running/unread indicators, and background workspace preloading.
 - **Live Swarm Status Board**
   - Real-time watcher for active `/swarm` sessions (`swarm.json`, `members.json`, `plan.json`, `board.jsonl`), pushing live worker states and posts over WebSocket.
@@ -53,7 +54,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 
 ## Install (macOS DMG)
 
-1. Download **`AGY-0.1.1-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
+1. Download **`AGY-0.1.2-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
 2. Open the `.dmg` and drag **`AGY.app`** into **`Applications`**.
 3. **First launch (ad-hoc signed build):** Because this release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS Gatekeeper will quarantine downloaded copies. To open it safely:
    - Run once in Terminal:

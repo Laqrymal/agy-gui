@@ -504,6 +504,27 @@ export class AcpBridge extends EventEmitter {
     })) as Record<string, unknown>;
   }
 
+  /**
+   * Quietly retry promoting a session that started with degraded configOptions
+   * (e.g. transient loadCodeAssist network EOF on startup) back to Auto mode.
+   * Never throws into the UI; returns ok:true only when ACP confirms Auto.
+   */
+  public async recoverAutoMode(sessionId: string): Promise<{ ok: boolean; configOptions?: ConfigOption[] }> {
+    if (!sessionId) return { ok: false };
+    try {
+      const result = await this.setConfigOption(sessionId, 'mode', NEW_SESSION_MODE);
+      const configOptions = Array.isArray(result.configOptions)
+        ? (result.configOptions as ConfigOption[])
+        : undefined;
+      const confirmed = Boolean(
+        configOptions?.some((option) => option.id === 'mode' && option.currentValue === NEW_SESSION_MODE)
+      );
+      return confirmed ? { ok: true, configOptions } : { ok: false, configOptions };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   public async sendPrompt(
     sessionId: string,
     promptBlocks: Array<Record<string, unknown>>

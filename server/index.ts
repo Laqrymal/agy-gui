@@ -721,6 +721,19 @@ export async function startAgyServer(
           return;
         }
 
+        if (type === 'recover_auto_mode') {
+          const sessionId = String(msg.sessionId || '');
+          const recovery = await acp.recoverAutoMode(sessionId);
+          sendTo(ws, {
+            type: 'auto_mode_recovery',
+            sessionId,
+            ok: recovery.ok,
+            result: recovery.configOptions ? { configOptions: recovery.configOptions } : {},
+            reqId: clientReqId,
+          });
+          return;
+        }
+
         if (type === 'prompt') {
           const sessionId = String(msg.sessionId || '');
           const promptBlocks = (msg.prompt ?? []) as Array<Record<string, unknown>>;

@@ -40,6 +40,7 @@ interface InspectorDrawerProps {
   gitIncludeUntracked?: boolean;
   gitRefreshSignal?: number;
   onGitMutated?: () => void;
+  width?: number | null;
 }
 
 function formatQuotaAge(fetchedAt: string | undefined, nowMs: number): string | null {
@@ -96,6 +97,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   gitIncludeUntracked = true,
   gitRefreshSignal = 0,
   onGitMutated,
+  width = null,
 }) => {
   const [nowTick, setNowTick] = useState(() => Date.now());
 
@@ -149,10 +151,15 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   // Keep the departing tab mounted during the brief closing sweep so the pane retracts smoothly instead of flashing empty.
   const displayTab: InspectorTab = activeTab ?? (phase === 'closing' ? lastTabRef.current : null);
 
+  const inspectorStyle = width !== null
+    ? ({ '--inspector-custom-w': `${width}px` } as React.CSSProperties)
+    : undefined;
+
   return (
     <aside
       id="inspector-sidebar"
       className="tui-inspector"
+      style={inspectorStyle}
       data-open={activeTab !== null}
       data-tab={activeTab || 'closed'}
       data-stage-tab={displayTab || 'closed'}

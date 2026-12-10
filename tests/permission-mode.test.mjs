@@ -51,3 +51,23 @@ test('a refused Auto request keeps the new session usable in its reported mode',
   assert.deepEqual(created.configOptions, config('default'));
   assert.match(created.modeWarning, /Mode unavailable/);
 });
+
+test('recoverAutoMode quietly promotes degraded sessions once Auto is reachable and never throws on failure', async t => {
+  const bridge = new AcpBridge();
+  t.mock.method(bridge, 'ensureStarted', async () => {});
+  let online = false;
+  t.mock.method(bridge, 'request', async (method, params) => {
+    assert.equal(method, 'session/set_config_option');
+    assert.deepEqual(params, { sessionId: 'degraded-1', configId: 'mode', value: 'auto' });
+    if (!online) throw new Error('loadCodeAssist: EOF');
+    return { configOptions: config('auto') };
+  });
+
+  const failed = await bridge.recoverAutoMode('degraded-1');
+  assert.deepEqual(failed, { ok: false });
+
+  online = true;
+  const recovered = await bridge.recoverAutoMode('degraded-1');
+  assert.equal(recovered.ok, true);
+  assert.deepEqual(recovered.configOptions, config('auto'));
+});

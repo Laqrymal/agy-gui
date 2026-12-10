@@ -332,7 +332,7 @@ textarea:focus-visible {
    Flat Split Sidebar (238px — CRT bulkhead aperture fold/unfold)
    -------------------------------------------------------------------------- */
 .tui-sidebar {
-  --sidebar-w: 238px;
+  --sidebar-w: var(--sidebar-custom-w, 238px);
   width: var(--sidebar-w);
   flex-shrink: 0;
   display: flex;
@@ -699,7 +699,7 @@ textarea:focus-visible {
 }
 
 .sidebar-standalone-pane[data-open='false'],
-.sidebar-standalone-pane[data-empty='true'] {
+.sidebar-standalone-pane[data-empty='true']:not([data-custom-height='true']) {
   flex: 0 0 auto;
   min-height: 0;
 }
@@ -3948,7 +3948,7 @@ textarea:focus-visible {
    Right Split Observatory & Inspector (CRT bulkhead aperture fold/unfold)
    -------------------------------------------------------------------------- */
 .tui-inspector {
-  --inspector-w: 318px;
+  --inspector-w: var(--inspector-custom-w, 318px);
   width: var(--inspector-w);
   flex-shrink: 0;
   display: flex;
@@ -3963,7 +3963,7 @@ textarea:focus-visible {
 
 .tui-inspector[data-tab='diff'],
 .tui-inspector[data-stage-tab='diff'] {
-  --inspector-w: 440px;
+  --inspector-w: var(--inspector-custom-w, 440px);
 }
 
 .tui-inspector[data-motion='opening'] {
@@ -6727,7 +6727,7 @@ button.quiet-link[data-open='true']::after {
     bottom: 6px;
     left: 6px;
     z-index: 30;
-    --sidebar-w: min(238px, calc(100vw - 12px));
+    --sidebar-w: min(var(--sidebar-custom-w, 238px), calc(100vw - 12px));
     border: 1px solid var(--border-default);
   }
 
@@ -6737,13 +6737,17 @@ button.quiet-link[data-open='true']::after {
     bottom: 6px;
     right: 6px;
     z-index: 30;
-    --inspector-w: min(318px, calc(100vw - 12px));
+    --inspector-w: min(var(--inspector-custom-w, 318px), calc(100vw - 12px));
     border: 1px solid var(--border-default);
   }
 
   .tui-inspector[data-tab='diff'],
   .tui-inspector[data-stage-tab='diff'] {
-    --inspector-w: min(440px, calc(100vw - 12px));
+    --inspector-w: min(var(--inspector-custom-w, 440px), calc(100vw - 12px));
+  }
+
+  .pane-resize-anchor[data-axis='x'] {
+    display: none;
   }
 
   .inspector-stage {
@@ -6799,7 +6803,7 @@ button.quiet-link[data-open='true']::after {
 
 .tui-inspector[data-tab='swarm'],
 .tui-inspector[data-stage-tab='swarm'] {
-  --inspector-w: 380px;
+  --inspector-w: var(--inspector-custom-w, 380px);
 }
 
 .inspector-swarm-tab[data-working='true'] {
@@ -7768,7 +7772,7 @@ button.quiet-link[data-open='true']::after {
 @media (max-width: 980px) {
   .tui-inspector[data-tab='swarm'],
   .tui-inspector[data-stage-tab='swarm'] {
-    --inspector-w: min(380px, calc(100vw - 12px));
+    --inspector-w: min(var(--inspector-custom-w, 380px), calc(100vw - 12px));
   }
 
   .swarm-board-panes {
@@ -7794,4 +7798,97 @@ button.quiet-link[data-open='true']::after {
   .swarm-pane:last-child {
     border-bottom: none;
   }
+}
+
+/* ==========================================================================
+   DRAGGABLE PANEL BOUNDARY RESIZE HANDLES
+   ========================================================================== */
+
+.app-shell[data-resizing='true'] .tui-sidebar,
+.app-shell[data-resizing='true'] .tui-inspector,
+.app-shell[data-resizing='true'] .sidebar-stage,
+.app-shell[data-resizing='true'] .inspector-stage {
+  transition: none !important;
+}
+
+.pane-resize-anchor {
+  position: relative;
+  flex-shrink: 0;
+  z-index: 32;
+}
+
+.pane-resize-anchor[data-axis='x'] {
+  width: 0;
+  align-self: stretch;
+}
+
+.pane-resize-anchor[data-axis='y'] {
+  height: 0;
+  width: 100%;
+  z-index: 12;
+}
+
+.pane-resize-handle {
+  position: absolute;
+  user-select: none;
+  touch-action: none;
+  outline: none;
+}
+
+.pane-resize-handle::after {
+  content: '';
+  position: absolute;
+  background: transparent;
+  transition: background-color 120ms linear, box-shadow 120ms linear;
+  pointer-events: none;
+}
+
+.pane-resize-handle[data-axis='x'] {
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 9px;
+  cursor: col-resize;
+}
+
+.pane-resize-handle[data-axis='x']::after {
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+}
+
+.pane-resize-handle[data-axis='y'] {
+  left: 0;
+  right: 0;
+  top: -4px;
+  height: 9px;
+  cursor: row-resize;
+}
+
+.pane-resize-handle[data-axis='y']::after {
+  left: 0;
+  right: 0;
+  top: 3px;
+  height: 2px;
+}
+
+.pane-resize-handle[data-edge='composer'] {
+  z-index: 16;
+  top: -5px;
+}
+
+.pane-resize-handle:hover::after,
+.pane-resize-handle:focus-visible::after {
+  background: var(--accent);
+}
+
+.pane-resize-handle[data-active='true']::after {
+  background: var(--accent-bright);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-bright) 60%, transparent);
+}
+
+.app-shell[data-fx='off'] .pane-resize-handle::after {
+  transition: none !important;
+  box-shadow: none !important;
 }

@@ -21,6 +21,10 @@ function buildShuffledDeck(avoidFirst?: number): number[] {
   return arr;
 }
 
+function isBlankCell(ch: string): boolean {
+  return ch === ' ' || ch === '\u2800';
+}
+
 function blendScanWipe(fromLines: string[], toLines: string[], wipeRow: number): string[] {
   const out: string[] = [];
   for (let r = 0; r < ROWS; r++) {
@@ -31,16 +35,20 @@ function blendScanWipe(fromLines: string[], toLines: string[], wipeRow: number):
     } else {
       const a = fromLines[r] || '';
       const b = toLines[r] || '';
+      const useBrailleBlank = a.includes('\u2800') || b.includes('\u2800');
+      const blank = useBrailleBlank ? '\u2800' : ' ';
+      const fadeDot = useBrailleBlank ? '\u2808' : '·';
+      const scanDash = useBrailleBlank ? '\u2824' : '─';
       let row = '';
       for (let c = 0; c < COLS; c++) {
-        const ca = a[c] ?? ' ';
-        const cb = b[c] ?? ' ';
-        if (cb !== ' ') {
+        const ca = a[c] ?? blank;
+        const cb = b[c] ?? blank;
+        if (!isBlankCell(cb)) {
           row += cb;
-        } else if (ca !== ' ') {
-          row += '·';
+        } else if (!isBlankCell(ca)) {
+          row += fadeDot;
         } else {
-          row += c % 4 === 0 ? '─' : ' ';
+          row += c % 4 === 0 ? scanDash : blank;
         }
       }
       out.push(row);

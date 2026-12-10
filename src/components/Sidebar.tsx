@@ -9,7 +9,9 @@ import {
   type DropPosition,
 } from '../data/workspaces';
 import { PaneLock } from './AmbientFx';
+import { ResizeHandle } from './ResizeHandle';
 import { BrailleSpinner } from './TerminalWidgets';
+import { clampValue, PANEL_LIMITS } from '../hooks/usePanelLayout';
 
 export type SessionScope = 'all' | 'workspace';
 
@@ -53,6 +55,14 @@ interface SidebarProps {
   onAddWorkspaceByPath: (rawPath: string) => Promise<{ ok: boolean; error?: string }>;
   onRemoveWorkspace: (workspacePath: string) => void;
   onOpenSettings: () => void;
+  width?: number | null;
+  workspacesHeight?: number | null;
+  standaloneHeight?: number | null;
+  onResizeWorkspaces?: (height: number) => void;
+  onResetWorkspacesHeight?: () => void;
+  onResizeStandalone?: (height: number) => void;
+  onResetStandaloneHeight?: () => void;
+  onResizingChange?: (axis: 'x' | 'y' | null) => void;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -105,6 +115,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onAddWorkspaceByPath,
   onRemoveWorkspace,
   onOpenSettings,
+  width = null,
+  workspacesHeight = null,
+  standaloneHeight = null,
+  onResizeWorkspaces,
+  onResetWorkspacesHeight,
+  onResizeStandalone,
+  onResetStandaloneHeight,
+  onResizingChange,
 }) => {
   const [query, setQuery] = useState('');
   const [workspacesOpen, setWorkspacesOpen] = useState(true);
@@ -124,6 +142,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const dragSourceRef = useRef<DragSource | null>(null);
   const [draggingItem, setDraggingItem] = useState<DragSource | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  const sidebarStageRef = useRef<HTMLDivElement | null>(null);
+  const wsListRef = useRef<HTMLDivElement | null>(null);
+  const standalonePaneRef = useRef<HTMLDivElement | null>(null);
 
   const clearDragState = useCallback(() => {
     dragSourceRef.current = null;
@@ -605,10 +626,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isAnimating = phase === 'opening' || phase === 'closing';
   const pathFormPresence = usePresence(addingPath, 125, 155);
 
+  const sidebarStyle = width !== null
+    ? ({ '--sidebar-custom-w': `${width}px` } as React.CSSProperties)
+    : undefined;
+
+  const getWorkspacesHeight = useCallback(
+    () => wsListRef.current?.getBoundingClientRect().height ?? PANEL_LIMITS.workspaces.default,
+    []
+  );
+
+  const handleResizeWorkspaces = useCallback(
+    (startSize: number, delta: number) => {
+      if (!onResizeWorkspaces) return;
+      const stageH = sidebarStageRef.current?.getBoundingClientRect().height ?? 720;
+      const maxH = Math.min(PANEL_LIMITS.workspaces.max, Math.max(120, stageH - 240));
+      onResizeWorkspaces(clampValue(startSize + delta, PANEL_LIMITS.workspaces.min, maxH));
+    },
+    [onResizeWorkspaces]
+  );
+
+  const getStandaloneHeight = useCallback(
+    () => standalonePaneRef.current?.getBoundingClientRect().height ?? 160,
+    []
+  );
+
+  const handleResizeStandalone = useCallback(
+    (startSize: number, delta: number) => {
+      if (!onResizeStandalone) return;
+      const stageH = sidebarStageRef.current?.getBoundingClientRect().height ?? 720;
+      const maxH = Math.min(PANEL_LIMITS.standalone.max, Math.max(120, stageH - 220));
+      onResizeStandalone(clampValue(startSize - delta, PANEL_LIMITS.standalone.min, maxH));
+    },
+    [onResizeStandalone]
+  );
+
   return (
     <aside
       id="sessions-sidebar"
       className="tui-sidebar"
+      style={sidebarStyle}
       data-collapsed={collapsed}
       data-motion={phase}
       aria-label="Workspaces and Conversations"
@@ -626,7 +682,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       )}
 
-      <div className="sidebar-stage">
+      <div className="sidebar-stage" ref={sidebarStageRef}>
       <div className="sidebar-top">
         <div className="sidebar-action-row">
           <button
@@ -722,7 +778,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         {workspacesOpen && (
-          <div className="sidebar-ws-list">
+          <div
+            ref={wsListRef}
+            className="sidebar-ws-list"
+            style={
+              workspacesHeight !== null
+                ? { height: `${workspacesHeight}px`, maxHeight: 'none' }
+                : undefined
+            }
+          >
             {workspaces.map((ws) => {
               const norm = normalizeWorkspacePath(ws);
               const isActive = !isStandaloneActive && norm === normalizedActiveCwd;
@@ -796,6 +860,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
+      {workspacesOpen && onResizeWorkspaces && onResetWorkspacesHeight && (
+        <ResizeHandle
+          axis="y"
+          edge="workspaces"
+          label="Resize workspaces list height"
+          getStartSize={getWorkspacesHeight}
+          onResize={handleResizeWorkspaces}
+          onReset={onResetWorkspacesHeight}
+          onActiveChange={onResizingChange}
+        />
+      )}
+
       {/* Workspace sessions pane */}
       <div
         className="sidebar-pane sidebar-sessions-pane"
@@ -865,11 +941,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
+      {standaloneOpen && onResizeStandalone && onResetStandaloneHeight && (
+        <ResizeHandle
+          axis="y"
+          edge="standalone"
+          label="Resize standalone chats height"
+          getStartSize={getStandaloneHeight}
+          onResize={handleResizeStandalone}
+          onReset={onResetStandaloneHeight}
+          keyboardSign={-1}
+          onActiveChange={onResizingChange}
+        />
+      )}
+
       {/* Standalone chats pane (isolated per-chat directories) */}
       <div
+        ref={standalonePaneRef}
         className="sidebar-pane sidebar-standalone-pane"
         data-open={standaloneOpen}
         data-empty={filteredStandaloneSessions.length === 0}
+        data-custom-height={standaloneOpen && standaloneHeight !== null ? 'true' : undefined}
+        style={
+          standaloneOpen && standaloneHeight !== null
+            ? { flex: `0 0 ${standaloneHeight}px`, minHeight: `${PANEL_LIMITS.standalone.min}px` }
+            : undefined
+        }
         aria-label="Standalone chats"
       >
         <div className="sidebar-section-head sidebar-standalone-head">

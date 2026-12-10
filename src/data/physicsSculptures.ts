@@ -73,7 +73,9 @@ function toLines(buf: Uint8Array): string[] {
     const off = r * COLS;
     for (let c = 0; c < COLS; c++) {
       const b = buf[off + c];
-      row += b ? String.fromCharCode(0x2800 + b) : ' ';
+      // Always emit Braille cells (U+2800 when blank) so rows never skew when
+      // the fallback Braille font advance width differs from ASCII space.
+      row += String.fromCharCode(0x2800 + b);
     }
     lines.push(row);
   }

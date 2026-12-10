@@ -17,9 +17,11 @@ import type {
 import { EffortSlider } from './EffortSlider';
 import { FileMentionMenu } from './FileMentionMenu';
 import { QuoteTray } from './QuoteTray';
+import { ResizeHandle } from './ResizeHandle';
 import { SlashMenu } from './SlashMenu';
 import { aliveWorkerCount, isSwarmActive } from './SwarmBoard';
 import { ActivityWaveform, DecodeText } from './TerminalWidgets';
+import { clampValue, PANEL_LIMITS } from '../hooks/usePanelLayout';
 
 interface InputDockProps {
   value: string;
@@ -64,6 +66,10 @@ interface InputDockProps {
   showGitBranch?: boolean;
   gitBadge?: GitStatusBadge;
   swarm?: SwarmSnapshot | null;
+  composerHeight?: number | null;
+  onResizeComposer?: (height: number | null) => void;
+  onResetComposerHeight?: () => void;
+  onResizingChange?: (axis: 'x' | 'y' | null) => void;
 }
 
 const MODE_LABELS: Record<string, string> = {
@@ -116,6 +122,10 @@ export const InputDock: React.FC<InputDockProps> = ({
   showGitBranch = true,
   gitBadge,
   swarm = null,
+  composerHeight = null,
+  onResizeComposer,
+  onResetComposerHeight,
+  onResizingChange,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [openDropdown, setOpenDropdown] = useState<'model' | null>(null);
@@ -419,8 +429,35 @@ export const InputDock: React.FC<InputDockProps> = ({
   const modelMenuOpen = openDropdown === 'model' && Boolean(modelOpt);
   const modelMenuPresence = usePresence(modelMenuOpen, 115, 145);
 
+  const getComposerHeight = () =>
+    textareaRef.current?.getBoundingClientRect().height ?? PANEL_LIMITS.composer.min;
+
+  const handleResizeComposer = (startSize: number, delta: number) => {
+    if (!onResizeComposer) return;
+    const raw = startSize - delta;
+    if (delta > 0 && raw <= PANEL_LIMITS.composer.snapAutoBelow) {
+      onResizeComposer(null);
+      return;
+    }
+    const maxH = Math.min(PANEL_LIMITS.composer.max, Math.round(window.innerHeight * 0.55));
+    onResizeComposer(clampValue(raw, PANEL_LIMITS.composer.min, maxH));
+  };
+
   return (
     <div className="tui-dock-wrapper">
+      {onResizeComposer && onResetComposerHeight && (
+        <ResizeHandle
+          axis="y"
+          edge="composer"
+          label="Resize prompt composer height"
+          getStartSize={getComposerHeight}
+          onResize={handleResizeComposer}
+          onReset={onResetComposerHeight}
+          keyboardSign={-1}
+          onActiveChange={onResizingChange}
+          anchored={false}
+        />
+      )}
       {launch && (
         <span key={`beam-${launch.key}`} className="dock-transmit-beam" aria-hidden="true">
           <span className="dock-transmit-beam-head" />
@@ -589,6 +626,15 @@ export const InputDock: React.FC<InputDockProps> = ({
             ref={textareaRef}
             className="dock-textarea"
             rows={1}
+            style={
+              composerHeight !== null
+                ? {
+                    height: `${composerHeight}px`,
+                    minHeight: `${composerHeight}px`,
+                    maxHeight: `${composerHeight}px`,
+                  }
+                : undefined
+            }
             value={value}
             placeholder={
               isStreaming

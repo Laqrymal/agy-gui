@@ -25,6 +25,25 @@ import type {
 const QUOTA_STORAGE_KEY = 'agy.lastQuota.v1';
 const FORKED_SESSIONS_STORAGE_KEY = 'agy.forkedSessions.v1';
 const MAX_STORED_FORKS = 200;
+const AUTO_RECOVERY_DELAYS_MS = [8_000, 20_000, 45_000, 90_000];
+
+interface AutoRecoveryState {
+  warningEntryId?: string;
+  attempts: number;
+  inFlight: boolean;
+  timer?: number;
+}
+
+function hasAutoModeOption(config: ConfigOption[] | undefined): boolean {
+  return Boolean(
+    config?.some(
+      (option) =>
+        option.id === 'mode' &&
+        Array.isArray(option.options) &&
+        option.options.some((choice) => choice.value === 'auto')
+    )
+  );
+}
 
 function readStoredForkIds(): Set<string> {
   try {
@@ -161,6 +180,7 @@ export function useAcpClient(
   const queuedBySessionRef = useRef<Record<string, QueuedPromptItem[]>>(queuedBySession);
   queuedBySessionRef.current = queuedBySession;
   const steeringSessionsRef = useRef(new Set<string>());
+  const autoRecoveryRef = useRef(new Map<string, AutoRecoveryState>());
   const sendPromptToSessionRef = useRef<(sessionId: string, text: string, attachments: AttachmentItem[]) => boolean>(() => false);
   const [quotaData, setQuotaData] = useState<QuotaUsageResponse | null>(() => readStoredQuota());
   const [quotaRefreshing, setQuotaRefreshing] = useState(false);
@@ -322,6 +342,60 @@ export function useAcpClient(
 
   const reportSystemError = useCallback((text: string) => publish(notice(visible.current, text)), [publish]);
 
+  const clearAutoRecovery = useCallback((sessionId: string) => {
+    const existing = autoRecoveryRef.current.get(sessionId);
+    if (!existing) return;
+    if (existing.timer !== undefined) window.clearTimeout(existing.timer);
+    autoRecoveryRef.current.delete(sessionId);
+  }, []);
+
+  const clearAllAutoRecovery = useCallback(() => {
+    for (const state of autoRecoveryRef.current.values()) {
+      if (state.timer !== undefined) window.clearTimeout(state.timer);
+    }
+    autoRecoveryRef.current.clear();
+  }, []);
+
+  const attemptAutoRecoveryRef = useRef<(sessionId: string) => void>(() => {});
+
+  const scheduleAutoRecovery = useCallback((sessionId: string, warningEntryId?: string) => {
+    let state = autoRecoveryRef.current.get(sessionId);
+    if (!state) {
+      state = { warningEntryId, attempts: 0, inFlight: false };
+      autoRecoveryRef.current.set(sessionId, state);
+    } else if (warningEntryId && !state.warningEntryId) {
+      state.warningEntryId = warningEntryId;
+    }
+    if (state.inFlight || state.timer !== undefined) return;
+    if (state.attempts >= AUTO_RECOVERY_DELAYS_MS.length) return;
+    const delay = AUTO_RECOVERY_DELAYS_MS[state.attempts];
+    state.timer = window.setTimeout(() => {
+      const latest = autoRecoveryRef.current.get(sessionId);
+      if (latest) latest.timer = undefined;
+      attemptAutoRecoveryRef.current(sessionId);
+    }, delay);
+  }, []);
+
+  const attemptAutoRecovery = useCallback((sessionId: string) => {
+    const state = autoRecoveryRef.current.get(sessionId);
+    const session = sessions.current.get(sessionId);
+    if (!state || !session || state.inFlight || session.turn !== null) return;
+    if (state.timer !== undefined) {
+      window.clearTimeout(state.timer);
+      state.timer = undefined;
+    }
+    state.inFlight = true;
+    state.attempts += 1;
+    if (!sendWs({ type: 'recover_auto_mode', sessionId })) {
+      state.inFlight = false;
+      scheduleAutoRecovery(sessionId, state.warningEntryId);
+    }
+  }, [scheduleAutoRecovery, sendWs]);
+
+  attemptAutoRecoveryRef.current = attemptAutoRecovery;
+
+  useEffect(() => () => clearAllAutoRecovery(), [clearAllAutoRecovery]);
+
   const requestSession = useCallback((action: SessionAction, requestedCwd: string, sessionId?: string, title?: string,
     purpose: SessionRequest['purpose'] = 'select', standalone = false) => {
     const cwd = normalizeWorkspacePath(requestedCwd);
@@ -335,6 +409,9 @@ export function useAcpClient(
         selectedRequest.current = null;
         setPendingSession(null);
         publish(cached, true);
+        if (autoRecoveryRef.current.has(sessionId)) {
+          attemptAutoRecovery(sessionId);
+        }
         return;
       }
       for (const [id, req] of requests.current) {
@@ -379,7 +456,7 @@ export function useAcpClient(
         standalone: isStandalone,
       });
     }
-  }, [publish, reportSystemError, sendWs]);
+  }, [attemptAutoRecovery, publish, reportSystemError, sendWs]);
 
   const selectWorkspace = useCallback((path: string) => {
     const cwd = normalizeWorkspacePath(path);
@@ -470,6 +547,7 @@ export function useAcpClient(
       selectedRequest.current = null;
       setPendingSession(null);
       setSwarm(null);
+      clearAllAutoRecovery();
       autoInit.current = false;
     }
 
@@ -563,6 +641,7 @@ export function useAcpClient(
         if (msg.type === 'session_deleted' && typeof msg.sessionId === 'string') {
           const id = msg.sessionId;
           clearCancelTimer(id);
+          clearAutoRecovery(id);
           steeringSessionsRef.current.delete(id);
           sessions.current.delete(id);
           for (const [cwdKey, savedId] of lastSessionByWorkspace.current.entries()) {
@@ -687,11 +766,26 @@ export function useAcpClient(
               Array.isArray(res.configOptions) && res.configOptions.some(option => option.id === 'mode')) {
             next.config = res.configOptions as ConfigOption[];
           }
+          let modeWarningId: string | undefined;
           if (typeof res.modeWarning === 'string') {
-            next = notice(next, res.modeWarning, 'warning');
+            modeWarningId = uid('sys');
+            next = {
+              ...next,
+              entries: [
+                ...next.entries,
+                { id: modeWarningId, kind: 'system', level: 'warning', text: res.modeWarning, timestamp: Date.now() },
+              ],
+            };
           }
           if (req.action === 'session_load') next = finishTurn(next);
           publish(next, select);
+          if (modeWarningId) {
+            scheduleAutoRecovery(id, modeWarningId);
+          } else if (hasAutoModeOption(next.config) && autoRecoveryRef.current.size > 0) {
+            for (const degradedId of Array.from(autoRecoveryRef.current.keys())) {
+              if (degradedId !== id) attemptAutoRecovery(degradedId);
+            }
+          }
           if (msg.forked) {
             const createdAt = new Date().toISOString();
             setLocalForkedSessions((prev) => [{ id, createdAt }, ...prev.filter((item) => item.id !== id)]);
@@ -721,6 +815,13 @@ export function useAcpClient(
               next = { ...next, title: pinnedTitle };
             }
             if (next !== target) publish(next, false, kind === 'agent_message_chunk' || kind === 'agent_thought_chunk');
+            if (
+              kind === 'config_option_update' &&
+              autoRecoveryRef.current.has(params.sessionId) &&
+              hasAutoModeOption(next.config)
+            ) {
+              attemptAutoRecovery(params.sessionId);
+            }
           }
           else for (const req of requests.current.values()) {
             if (req.action !== 'session_load' || req.sessionId === params.sessionId) req.updates.push(params);
@@ -762,6 +863,24 @@ export function useAcpClient(
         const res = (msg.result ?? {}) as Packet;
         if (msg.type === 'config_updated' && Array.isArray(res.configOptions)) {
           publish({ ...current, config: res.configOptions as ConfigOption[] });
+        } else if (msg.type === 'auto_mode_recovery') {
+          const recovery = autoRecoveryRef.current.get(current.id);
+          if (!recovery) return;
+          recovery.inFlight = false;
+          const nextConfig = Array.isArray(res.configOptions) ? (res.configOptions as ConfigOption[]) : undefined;
+          if (msg.ok === true && nextConfig) {
+            const warningId = recovery.warningEntryId;
+            clearAutoRecovery(current.id);
+            const cleanedEntries = warningId
+              ? current.entries.filter((entry) => entry.id !== warningId)
+              : current.entries;
+            publish({ ...current, config: nextConfig, entries: cleanedEntries });
+          } else {
+            if (nextConfig && nextConfig.length > current.config.length) {
+              publish({ ...current, config: nextConfig });
+            }
+            scheduleAutoRecovery(current.id, recovery.warningEntryId);
+          }
         } else if (msg.type === 'permission_request') {
           const requestId = String(msg.requestId);
           publish({
@@ -826,6 +945,9 @@ export function useAcpClient(
               };
             }
             publish(finished);
+            if (autoRecoveryRef.current.has(current.id)) {
+              attemptAutoRecovery(current.id);
+            }
             if (visible.current.id !== current.id && res.stopReason !== 'cancelled') {
               markSessionUnread(current.id);
             }
@@ -887,7 +1009,7 @@ export function useAcpClient(
       window.clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [applyQuotaUpdate, clearQuotaSafetyTimer, markSessionUnread, publish, reportSystemError, requestSession, sendWs]);
+  }, [applyQuotaUpdate, attemptAutoRecovery, clearAllAutoRecovery, clearAutoRecovery, clearQuotaSafetyTimer, markSessionUnread, publish, reportSystemError, requestSession, scheduleAutoRecovery, sendWs]);
 
   useEffect(() => {
     if (!authAuthenticated || !wsConnected || !acpReady || !pinnedWorkspaces) return;
@@ -1090,8 +1212,10 @@ export function useAcpClient(
     sendWs({ type: 'permission_response', requestId, optionId, sessionId: visible.current.id });
   }, [sendWs]);
   function setConfigOption(configId: string, value: string) {
-    if (visible.current.id && selectedRequest.current === null)
+    if (visible.current.id && selectedRequest.current === null) {
+      if (configId === 'mode') clearAutoRecovery(visible.current.id);
       sendWs({ type: 'set_config', sessionId: visible.current.id, configId, value });
+    }
   }
   const createStandaloneSession = useCallback(() => {
     requestSession('session_new', standaloneRootRef.current || '', undefined, 'New chat', 'select', true);

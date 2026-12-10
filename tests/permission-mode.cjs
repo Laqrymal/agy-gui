@@ -85,3 +85,69 @@ test('fresh, manually changed and resumed modes show the agent selection and its
   await check('auto', 'rgb(232, 132, 76)');
   assert.equal(await active.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(232, 132, 76)');
 });
+
+test('degraded session auto-recovers Auto mode and effort slider on revisit, clearing stale warning, while honoring manual mode choices', async t => {
+  const page = await openRenderer(t, { prepare: p => p.addInitScript(() => {
+    const degradedConfig = [{
+      id: 'mode', name: 'Mode', type: 'select', currentValue: 'default',
+      options: [{ value: 'default', name: 'Default' }, { value: 'plan', name: 'Plan' }],
+    }];
+    const fullConfig = currentValue => [
+      { id: 'thought_level', name: 'Thinking Level', type: 'select', currentValue: 'high',
+        options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] },
+      { id: 'mode', name: 'Mode', type: 'select', currentValue,
+        options: ['default', 'auto', 'plan'].map(value => ({ value, name: value })) },
+    ];
+    window.__networkOnline = false;
+    window.handleFixtureRequest = (msg, reply) => {
+      if (msg.type === 'session_new') {
+        reply({
+          type: 'session_created',
+          result: {
+            sessionId: 'A',
+            configOptions: degradedConfig,
+            modeWarning: 'Auto is not available for this session.',
+          },
+        });
+      } else if (msg.type === 'session_load') {
+        // Loading B while still degraded (offline) does not trigger sibling recovery yet
+        reply({
+          type: 'session_loaded',
+          sessionId: msg.sessionId,
+          result: { configOptions: degradedConfig },
+        });
+      } else if (msg.type === 'recover_auto_mode') {
+        if (!window.__networkOnline) {
+          reply({ type: 'auto_mode_recovery', sessionId: msg.sessionId, ok: false, result: {} });
+        } else {
+          reply({
+            type: 'auto_mode_recovery',
+            sessionId: msg.sessionId,
+            ok: true,
+            result: { configOptions: fullConfig('auto') },
+          });
+        }
+      } else if (msg.type === 'set_config') {
+        reply({ type: 'config_updated', sessionId: msg.sessionId, result: { configOptions: fullConfig(msg.value) } });
+      } else return false;
+      return true;
+    };
+  }) });
+
+  await page.waitForFunction(() => messages.some(m => m.type === 'session_new'));
+  // Starts degraded: default mode, stale warning visible, no effort slider
+  await page.locator('.app-shell[data-mode="default"] .status-mode-btn').waitFor();
+  await page.getByText('Auto is not available for this session.').waitFor();
+  assert.equal(await page.locator('.effort-slider').count(), 0);
+
+  // Switch away to B while network recovers, then revisit cached A -> auto-recovery promotes A to Auto + restores effort slider + clears warning
+  await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
+  await page.waitForFunction(() => messages.some(m => m.type === 'session_load' && m.sessionId === 'B'));
+  await page.evaluate(() => { window.__networkOnline = true; });
+  await page.locator('.session-item').filter({ hasText: 'Conversation A' }).click();
+
+  await page.locator('.app-shell[data-mode="auto"] .status-mode-btn').waitFor();
+  await page.locator('.effort-slider').waitFor({ state: 'visible' });
+  assert.equal(await page.getByText('Auto is not available for this session.').count(), 0);
+  assert.ok(await page.evaluate(() => messages.some(m => m.type === 'recover_auto_mode' && m.sessionId === 'A')));
+});

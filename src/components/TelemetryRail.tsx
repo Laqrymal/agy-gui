@@ -39,7 +39,9 @@ function renderBrailleSparkline(samples: number[]): string[] {
     const offset = r * GRAPH_COLS;
     for (let c = 0; c < GRAPH_COLS; c++) {
       const bits = buf[offset + c];
-      row += bits ? String.fromCharCode(0x2800 + bits) : ' ';
+      // Use U+2800 (Braille Pattern Blank) for empty cells so every column
+      // shares the exact Braille glyph advance width across fallback fonts.
+      row += String.fromCharCode(0x2800 + bits);
     }
     lines.push(row);
   }
