@@ -27,7 +27,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
   - Start **standalone chats** in a dedicated sidebar section — each standalone chat runs in its own isolated hidden directory (`~/.gemini/antigravity-cli/standalone/<id>/`) so files never leak between conversations, and deleting a standalone chat removes its sandbox directory cleanly.
   - **Drag-and-drop reordering** for workspaces, nested workspace sessions, and standalone chats (persisted locally).
   - **Draggable panel boundaries**: resize the left sidebar width, right Observatory/inspector width, `standalone` section height, and prompt composer height by dragging any divider (persisted locally; double-click any divider to reset).
-  - **Inline session management**: rename (`✎`), 2-step delete (`× → del?`), fork (`/fork`), running/unread indicators, and background workspace preloading.
+  - **Inline session management**: rename (`✎`), 2-step delete (`× → del?`), fork (`/fork`), running/unread indicators, blinking coral-red awaiting-approval beacons (`● ASK` on blocked sessions and folded parent workspaces), and background workspace preloading.
 - **Live Swarm Status Board**
   - Real-time watcher for active `/swarm` sessions (`swarm.json`, `members.json`, `plan.json`, `board.jsonl`), pushing live worker states and posts over WebSocket.
   - Persistent compact status strip docked above the composer while workers are active (auto-hides once all workers are terminated), side-by-side Swarm inspector panel, and full-screen 3-pane board (`Option+S` or `/swarm board`) with member filtering, auto-follow (`f`), and full Markdown/KaTeX post reader.
@@ -41,7 +41,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
   - Streaming thought/reasoning traces with line-by-line phosphor animation and smart auto-scroll.
   - Syntax-highlighted code blocks, KaTeX math rendering (with raw TeX selection copy/quote), inline image lightbox, file-link context menus (*Copy Path / Show in Finder*), and per-turn diff cards with one-click revert.
 - **Observatory Right Rail**
-  - Interactive 3D ASCII physics sculpture, interactive phosphor-dot Gemini portrait, live context window, 5h/weekly quota bars (auto-refreshing), and real-time token throughput sparkline.
+  - Interactive 3D ASCII physics sculpture, interactive phosphor-dot Gemini portrait, live context window with dedicated `/compact` progress and before/after reduction receipts, 5h/weekly quota bars (auto-refreshing), and real-time token throughput sparkline.
   - Built-in **Git Diff** panel (stage, unstage, discard, branches, stashes, commit) and **Context / Usage / Shortcuts** tabs.
 - **Themes & Window Glass**
   - Four built-in TUI themes (*Obsidian Amber*, *Cytus OS*, *Phosphor Slate*, *Chalkboard Light*), CRT scanline toggle, motion/FX levels, and configurable macOS translucent window glass.
@@ -57,7 +57,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 
 ## Install (macOS DMG)
 
-1. Download **`AGY-0.1.4-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
+1. Download **`AGY-0.1.6-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
 2. Open the `.dmg` and drag **`AGY.app`** into **`Applications`**.
 3. **First launch (ad-hoc signed build):** Because this release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS Gatekeeper will quarantine downloaded copies. To open it safely:
    - Run once in Terminal:
