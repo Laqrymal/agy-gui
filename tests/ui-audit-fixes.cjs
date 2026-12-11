@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('SettingsModal moves focus on open, enables 1-6 shortcuts, and disables rule edits until settings load', async (t) => {
   let holdNextGet = false;
@@ -319,6 +319,7 @@ test('Transcript near-bottom jump clears on scroll to bottom and jump button sta
       ]).flat(),
     };
   });
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item .session-item-main').filter({ hasText: 'Conversation B' }).click();
   await page.locator('.tui-user-turn').filter({ hasText: 'Prompt 24' }).waitFor();
 

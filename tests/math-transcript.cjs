@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 const tex = String.raw`\frac{\partial f}{\partial x}=\int_0^1\sqrt{1+x^2}\,dx`;
 const heading = '## Response function';
@@ -111,6 +111,7 @@ test('select-all materializes older rich text even when the browser has had no i
       {sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Answer '+i+' with $v_{'+i+'}$'}},
     ]).flat()};
   });
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({hasText:'Conversation B'}).click();
   await page.getByText('Answer 64 with',{exact:false}).last().waitFor();
   assert.ok(await page.locator('.pending-history-text').count()>0);
@@ -180,6 +181,7 @@ test('scrolling into an older history page typesets the visible turn before idle
       {sessionUpdate:'agent_message_chunk', content:{type:'text', text:'The energy of mode '+i+' is\n\n$$\nE_{'+i+'}=0\n$$'}},
     ]).flat() };
   });
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({hasText:'Conversation B'}).click();
   await page.locator('.assistant-markdown').last().locator('.katex').waitFor();
   for (const index of [0, 45]) {

@@ -2,7 +2,7 @@
 // AGY_RENDERER_DIR may point at the packaged dist directory instead of dist/.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('switching chats preserves concurrent turns, background output, and permissions', async (t) => {
   const page = await openRenderer(t);
@@ -18,6 +18,7 @@ test('switching chats preserves concurrent turns, background output, and permiss
     return (await req.jsonValue()).reqId;
   };
   await page.waitForFunction(() => messages.some(m => m.type === 'session_new'));
+  await expandWorkspace(page, '/fixture');
   const a = await start('A');
   await chunk('A', 'Alpha start. ');
   await chat('B');
@@ -50,6 +51,7 @@ test('switching chats preserves concurrent turns, background output, and permiss
 test('a socket burst retains every chunk when completion and navigation precede the next frame', async t => {
   const page = await openRenderer(t);
   await page.waitForFunction(() => messages.some(m=>m.type==='session_new'));
+  await expandWorkspace(page, '/fixture');
   const prompt = page.getByRole('textbox',{name:'Prompt input'});
   await prompt.fill('Burst check');
   await prompt.press('Enter');

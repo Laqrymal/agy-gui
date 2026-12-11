@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('tok/s Braille sparkline columns align vertically across all rows without space-vs-Braille drift', async (t) => {
   const page = await openRenderer(t, {
@@ -52,6 +52,7 @@ test('tok/s Braille sparkline columns align vertically across all rows without s
   }, promptReq.reqId);
 
   // Switch to B and back to A to render the deterministic 3-row completed turn silhouette
+  await expandWorkspace(page, '/fixture');
   await page.getByRole('button', { name: /Conversation B/ }).click();
   await page.waitForFunction(() => window.messages.some((m) => m.type === 'session_load' && m.sessionId === 'B'));
   await page.getByRole('button', { name: /Conversation A/ }).click();

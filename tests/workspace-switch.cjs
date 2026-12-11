@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 async function openWorkspaces(t, { latency = 0, held = [], pinned = ['/fixture', '/beta/', '/gamma', '/unavailable', '/'] } = {}) {
   const page = await openRenderer(t, {
@@ -61,41 +61,48 @@ function backendActions(page) {
     .map(m => [m.type, m.cwd ?? m.sessionId]));
 }
 
-test('workspace selection shows only its sessions and keeps the startup folder available', async t => {
+test('workspace rows start folded, expand on strip click to reveal nested sessions, and keep the startup folder available', async t => {
   const page = await openWorkspaces(t, { pinned: ['/beta'], held: ['/beta'] });
   const home = folder(page, '/fixture');
-  const sessionTitles = page.locator('.session-item-title');
-  const all = page.getByRole('button', { name: 'all', exact: true });
+  const betaSessions = page.locator('.ws-group[data-workspace-path="/beta"] .session-item-title');
+  const fixtureSessions = page.locator('.ws-group[data-workspace-path="/fixture"] .session-item-title');
   assert.equal(await home.count(), 1);
+  // All workspaces start folded by default
+  assert.equal(await betaSessions.count(), 0);
+  assert.equal(await fixtureSessions.count(), 0);
+
+  // Clicking the /beta strip expands it without triggering a premature session switch
   await folder(page, '/beta').click();
+  assert.deepEqual(await betaSessions.allTextContents(), ['Earlier beta conversation']);
+  assert.equal(await page.evaluate(() => pendingReplies.length), 0);
+
+  // Clicking the nested session loads /beta
+  await page.getByText('Earlier beta conversation', { exact: true }).click();
   await page.waitForFunction(() => pendingReplies.length === 1);
-  assert.deepEqual(await sessionTitles.allTextContents(), ['Earlier beta conversation'],
-    'show the chosen folder immediately, even before its session opens');
   await deliver(page, '/beta');
   await ready(page, '/beta');
   assert.equal(await home.count(), 1, 'switching away must not remove the startup workspace');
 
+  // Expand /fixture and return to its cached chat without extra backend requests
   const beforeReturn = await backendActions(page);
-  await home.click();
+  await folder(page, '/fixture').click();
+  assert.deepEqual(await fixtureSessions.allTextContents(), ['Chat /fixture#1']);
+  await page.getByText('Chat /fixture#1', { exact: true }).click();
   await ready(page, '/fixture');
   assert.deepEqual(await backendActions(page), beforeReturn, 'return to the existing startup chat');
-  assert.deepEqual(await sessionTitles.allTextContents(), ['Chat /fixture#1']);
-  await all.click();
-  await page.getByText('Earlier beta conversation', { exact: true }).click();
-  await ready(page, '/beta');
-  assert.ok((await sessionTitles.allTextContents()).includes('Chat /fixture#1'),
-    'opening a chat in All does not choose a workspace filter');
+
+  // Clicking /beta strip again folds it back (after the crisp close aperture finishes)
   await folder(page, '/beta').click();
-  assert.deepEqual(await sessionTitles.allTextContents(), ['Earlier beta conversation'],
-    'choosing even the current folder reapplies its filter');
+  await betaSessions.waitFor({ state: 'detached' });
 });
 
-test('workspace clicks resume the last selected chat, including a background turn; only + creates another', async t => {
+test('nested session clicks resume background turns without reloading; only + creates another', async t => {
   const page = await openWorkspaces(t);
   const input = page.getByRole('textbox',{name:'Prompt input'});
   await input.fill('Original workspace turn'); await input.press('Enter');
   await page.waitForFunction(() => messages.some(m => m.type === 'prompt'));
-  await folder(page,'/beta').click(); await ready(page,'/beta');
+
+  await expandWorkspace(page, '/beta');
   await page.locator('.session-item').filter({hasText:'Earlier beta conversation'}).click();
   await page.waitForFunction(() => messages.some(m=>m.type==='session_load' && m.sessionId==='history-beta') &&
     !document.querySelector('.dock-inline-actions [role=status]'));
@@ -103,20 +110,28 @@ test('workspace clicks resume the last selected chat, including a background tur
     for (const [sessionId,text] of [['/fixture#1','Output while away'], ['history-beta','My chosen beta conversation']])
       emit({type:'session_update',params:{sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text}}}});
   });
+
   const before = await backendActions(page);
-  await folder(page,'/fixture').click(); await ready(page,'/fixture');
-  assert.deepEqual(await backendActions(page),before,'an already open workspace must not create or reload a session');
+  await expandWorkspace(page, '/fixture');
+  await page.locator('.session-item').filter({ hasText: 'Chat /fixture#1' }).click();
+  await ready(page,'/fixture');
+  assert.deepEqual(await backendActions(page),before,'an already open chat must not create or reload a session');
   await page.getByText('Output while away',{exact:true}).waitFor();
   assert.equal(await page.locator('.app-shell').getAttribute('data-streaming'),'true');
-  await folder(page,'/fixture').click();
-  await folder(page,'/beta').click(); await ready(page,'/beta');
+
+  await page.locator('.session-item').filter({ hasText: 'Earlier beta conversation' }).click();
+  await ready(page,'/beta');
   await page.getByText('My chosen beta conversation',{exact:true}).waitFor();
   assert.deepEqual(await backendActions(page),before);
+
+  await row(page,'/beta').hover();
   await row(page,'/beta').getByRole('button',{name:'New session in beta'}).click();
   await page.waitForFunction(() => messages.filter(m=>m.type==='session_new' && m.cwd==='/beta').length===1);
   await page.waitForFunction(() => !document.querySelector('.assistant-markdown'));
-  await folder(page,'/fixture').click(); await ready(page,'/fixture');
-  await folder(page,'/beta').click(); await ready(page,'/beta');
+  await page.locator('.session-item').filter({ hasText: 'Chat /fixture#1' }).click();
+  await ready(page,'/fixture');
+  await page.locator('.session-item').filter({ hasText: 'Chat /beta#1' }).click();
+  await ready(page,'/beta');
   assert.equal(await page.locator('.assistant-markdown').count(),0,'return to the explicitly created fresh chat');
   assert.deepEqual(await backendActions(page),[...before,['session_new','/beta']]);
 });
@@ -125,20 +140,23 @@ test('cold switches acknowledge immediately, coalesce in flight, and never send 
   const page = await openWorkspaces(t,{held:['/beta','/gamma','/unavailable']});
   const input = page.getByRole('textbox',{name:'Prompt input'});
   await input.fill('Keep this unsent draft');
-  await folder(page,'/beta').click();
+  await expandWorkspace(page, '/beta');
+  await page.locator('.session-item').filter({ hasText: 'Earlier beta conversation' }).click();
   await page.waitForFunction(()=>pendingReplies.length===1);
-  assert.equal(await folder(page,'/beta').getAttribute('aria-busy'),'true');
   assert.match(await page.locator('.topbar-cwd').getAttribute('title'),/^Workspace: \/fixture /);
   await input.press('Enter');
   assert.equal(await page.evaluate(()=>messages.filter(m=>m.type==='prompt').length),0);
-  await folder(page,'/beta').click();
+  // Empty folders (/gamma, /unavailable) switch directly on click
   await folder(page,'/gamma').click();
-  await folder(page,'/beta').click();
+  await page.waitForFunction(()=>pendingReplies.length===2);
+  assert.equal(await folder(page,'/gamma').getAttribute('aria-busy'),'true');
+  await page.locator('.session-item').filter({ hasText: 'Earlier beta conversation' }).click();
   assert.deepEqual(await backendActions(page),[['session_new','/fixture'],['session_load','/beta'],['session_new','/gamma']]);
   await deliver(page,'/gamma');
-  assert.equal(await folder(page,'/beta').getAttribute('aria-busy'),'true','a late reply must not win selection');
   await deliver(page,'/beta'); await ready(page,'/beta');
-  await folder(page,'/gamma').click(); await ready(page,'/gamma');
+  await expandWorkspace(page, '/gamma');
+  await page.locator('.session-item').filter({ hasText: 'Chat /gamma#1' }).click();
+  await ready(page,'/gamma');
   assert.deepEqual(await backendActions(page),[['session_new','/fixture'],['session_load','/beta'],['session_new','/gamma']]);
   await folder(page,'/unavailable').click();
   await deliver(page,'/unavailable',true);
@@ -149,7 +167,8 @@ test('cold switches acknowledge immediately, coalesce in flight, and never send 
 
 test('returning to a confirmed chat supersedes a late fresh-chat reply in the same workspace', async t => {
   const page = await openWorkspaces(t);
-  await folder(page, '/beta').click();
+  await expandWorkspace(page, '/beta');
+  await page.locator('.session-item').filter({ hasText: 'Earlier beta conversation' }).click();
   await ready(page, '/beta');
   await page.evaluate(() => {
     emit({type:'session_update',params:{sessionId:'history-beta',update:{
@@ -157,16 +176,18 @@ test('returning to a confirmed chat supersedes a late fresh-chat reply in the sa
     }}});
     heldFolders.add('/beta');
   });
+  await row(page, '/beta').hover();
   await row(page, '/beta').getByRole('button',{name:'New session in beta'}).click();
   await page.waitForFunction(() => pendingReplies.length === 1);
-  await folder(page, '/fixture').click();
+  await expandWorkspace(page, '/fixture');
+  await page.locator('.session-item').filter({ hasText: 'Chat /fixture#1' }).click();
   await ready(page, '/fixture');
-  await folder(page, '/beta').click();
+  await page.locator('.session-item').filter({ hasText: 'Earlier beta conversation' }).click();
   await ready(page, '/beta');
   await deliver(page, '/beta');
-  await folder(page, '/fixture').click();
+  await page.locator('.session-item').filter({ hasText: 'Chat /fixture#1' }).click();
   await ready(page, '/fixture');
-  await folder(page, '/beta').click();
+  await page.locator('.session-item').filter({ hasText: 'Earlier beta conversation' }).click();
   await ready(page, '/beta');
   await page.getByText('The beta chat I selected',{exact:true}).waitFor();
   assert.deepEqual(await backendActions(page), [['session_new','/fixture'],['session_load','/beta'],['session_new','/beta']]);
@@ -176,15 +197,22 @@ test('returning to a confirmed chat supersedes a late fresh-chat reply in the sa
 
 test('picking an already open folder and unpinning the current folder reuse confirmed chats', async t => {
   const page = await openWorkspaces(t);
-  await folder(page, '/beta').click(); await ready(page, '/beta');
-  await folder(page, '/fixture').click(); await ready(page, '/fixture');
+  await expandWorkspace(page, '/beta');
+  await page.locator('.session-item').filter({ hasText: 'Earlier beta conversation' }).click();
+  await ready(page, '/beta');
+  await expandWorkspace(page, '/fixture');
+  await page.locator('.session-item').filter({ hasText: 'Chat /fixture#1' }).click();
+  await ready(page, '/fixture');
   const before = await backendActions(page);
   await page.route('**/api/workspace/pick-folder', route => route.fulfill({ json: {path:'/beta/'} }));
-  await page.getByRole('button', { name: 'all', exact: true }).click();
   await page.locator('.topbar-cwd').click();
   await ready(page, '/beta');
-  assert.deepEqual(await page.locator('.session-item-title').allTextContents(), ['Earlier beta conversation']);
+  assert.deepEqual(
+    await page.locator('.ws-group[data-workspace-path="/beta"] .session-item-title').allTextContents(),
+    ['Earlier beta conversation'],
+  );
   assert.deepEqual(await backendActions(page), before);
+  await row(page, '/beta').hover();
   await row(page, '/beta').getByRole('button',{name:'Remove beta',exact:true}).click();
   await ready(page, '/fixture');
   assert.deepEqual(await backendActions(page), before);
@@ -218,7 +246,9 @@ test('a late Git diff cannot repaint the previous workspace over the current one
   });
   await page.keyboard.press('Control+r');
   await page.waitForFunction(() => (diffReplies['/fixture']?.length || 0) > 0);
-  await folder(page,'/beta').click(); await ready(page,'/beta');
+  await expandWorkspace(page, '/beta');
+  await page.locator('.session-item').filter({ hasText: 'Earlier beta conversation' }).click();
+  await ready(page,'/beta');
   await page.waitForFunction(() => (diffReplies['/beta']?.length || 0) > 0);
   await page.evaluate(() => resolveDiff('/beta', 'beta-branch'));
   const inspector = page.locator('.tui-inspector');
@@ -229,32 +259,4 @@ test('a late Git diff cannot repaint the previous workspace over the current one
   });
   assert.ok((await inspector.innerText()).includes('git:(beta-branch)'));
   assert.ok(!(await inspector.innerText()).includes('git:(old-branch)'));
-});
-
-test('workspace revisit timings', {skip: !process.env.AGY_WORKSPACE_TIMING}, async t => {
-  const latency = 350;
-  const page = await openWorkspaces(t,{latency});
-  await folder(page,'/beta').click(); await ready(page,'/beta');
-  const before = (await backendActions(page)).length;
-  const timings = [];
-  for (const cwd of ['/fixture','/beta','/fixture','/beta','/fixture','/beta']) {
-    const target = folder(page,cwd);
-    await target.evaluate((btn,cwd) => {
-      window.switchPaint = new Promise((resolve,reject) => {
-        const timeout = setTimeout(()=>reject(Error('Workspace not ready')),5000);
-        btn.addEventListener('pointerdown', event => {
-          const check = () => {
-            if (document.querySelector('.topbar-cwd')?.title !== 'Workspace: '+cwd+' — click to switch folder' ||
-                document.querySelector('.dock-inline-actions [role=status]')) return requestAnimationFrame(check);
-            requestAnimationFrame(()=>setTimeout(()=>{ clearTimeout(timeout); resolve(performance.now()-event.timeStamp); },0));
-          };
-          requestAnimationFrame(check);
-        },{once:true});
-      });
-    },cwd);
-    await target.click();
-    timings.push(+(await page.evaluate(()=>window.switchPaint)).toFixed(1));
-  }
-  console.log('Workspace benchmark '+JSON.stringify({simulatedSessionSetupMs:latency,
-    additionalSessionRequests:(await backendActions(page)).length-before, clickToReadyFrameMs:timings}));
 });

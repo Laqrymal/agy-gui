@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('official update_steps and native ACP plans share one live checklist and keep a per-turn history', async t => {
   const page = await openRenderer(t);
@@ -36,6 +36,7 @@ test('official update_steps and native ACP plans share one live checklist and ke
     window.replay = {B:[user('first'), {...tool,status:'completed',rawInput:{steps}}, user('second'),
       {...tool,toolCallId:'steps-2',status:'completed',rawInput:{steps:steps.slice(0,1)}}]};
   }, {tool,steps});
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({hasText:'Conversation B'}).click();
   await page.waitForFunction(() => messages.some(m => m.type === 'remember_session' && m.sessionId === 'B'));
   assert.deepEqual(await page.locator('.tui-plan-bar summary').allTextContents(), ['Plan1/3','Plan1/1']);

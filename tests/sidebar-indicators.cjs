@@ -1,10 +1,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('sidebar shows a blinking running label while streaming and an unread marker for finished background replies', async (t) => {
   const page = await openRenderer(t, { reducedMotion: 'no-preference' });
   await page.waitForFunction(() => messages.some((m) => m.type === 'session_new'));
+  await expandWorkspace(page, '/fixture');
 
   const input = page.getByRole('textbox', { name: 'Prompt input' });
   const itemA = page.locator('.session-item').filter({ hasText: 'Conversation A' });

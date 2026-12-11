@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('clicking an uncached session immediately enters the CLI loading screen and transitions smoothly when loaded', async (t) => {
   const page = await openRenderer(t, {
@@ -40,6 +40,7 @@ test('clicking an uncached session immediately enters the CLI loading screen and
   });
 
   await page.waitForFunction(() => window.messages.some((m) => m.type === 'session_new'));
+  await expandWorkspace(page, '/fixture');
 
   // Click Heavy History B while its load is held -> immediately enters CLI loading canvas + sidebar indicator
   const rowB = page.locator('.session-item').filter({ hasText: 'Heavy History B' });

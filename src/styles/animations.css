@@ -904,48 +904,67 @@
   animation: tty-fold-content-out 150ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-/* Vertical pipe rail draw/retract inside Thinking & TurnProcess folds */
+/* Vertical pipe rail draw/retract inside Thinking, TurnProcess & Workspace Tree folds */
 .app-shell:not([data-fx='off']) .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-rail,
-.app-shell:not([data-fx='off']) .tty-fold[data-phase='opening'] > .tty-fold-inner > .thinking-body-wrap > .thinking-rail {
+.app-shell:not([data-fx='off']) .tty-fold[data-phase='opening'] > .tty-fold-inner > .thinking-body-wrap > .thinking-rail,
+.app-shell:not([data-fx='off']) .ws-fold[data-phase='opening'] > .tty-fold-inner > .ws-sessions-wrap > .ws-tree-rail {
   transform-origin: top center;
-  animation: tty-fold-rail-open 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: tty-fold-rail-open 200ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .app-shell:not([data-fx='off']) .tty-fold[data-phase='closing'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-rail,
-.app-shell:not([data-fx='off']) .tty-fold[data-phase='closing'] > .tty-fold-inner > .thinking-body-wrap > .thinking-rail {
+.app-shell:not([data-fx='off']) .tty-fold[data-phase='closing'] > .tty-fold-inner > .thinking-body-wrap > .thinking-rail,
+.app-shell:not([data-fx='off']) .ws-fold[data-phase='closing'] > .tty-fold-inner > .ws-sessions-wrap > .ws-tree-rail {
   transform-origin: top center;
-  animation: tty-fold-rail-close 150ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: tty-fold-rail-close 145ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-/* Crisp micro-staggered arrival for expanded turn-process & diff-card children (capped at 6) */
+/* Workspace tree fold seam aligns cleanly to the tree rail axis */
+.app-shell[data-fx='full'] .ws-fold::before {
+  left: 12px;
+  right: 6px;
+}
+
+/* Crisp micro-staggered arrival for expanded turn-process, diff-card & workspace session children (capped at 6) */
 .app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > *,
-.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file {
-  animation: tty-fold-item-in 175ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file,
+.app-shell[data-fx='full'] .ws-fold[data-phase='opening'] > .tty-fold-inner > .ws-sessions-wrap > .ws-sessions-list > * {
+  animation: tty-fold-item-in 175ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(2),
-.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(2) {
-  animation-delay: 22ms;
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(2),
+.app-shell[data-fx='full'] .ws-fold[data-phase='opening'] > .tty-fold-inner > .ws-sessions-wrap > .ws-sessions-list > :nth-child(2) {
+  animation-delay: 20ms;
 }
 
 .app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(3),
-.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(3) {
-  animation-delay: 44ms;
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(3),
+.app-shell[data-fx='full'] .ws-fold[data-phase='opening'] > .tty-fold-inner > .ws-sessions-wrap > .ws-sessions-list > :nth-child(3) {
+  animation-delay: 40ms;
 }
 
 .app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(4),
-.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(4) {
-  animation-delay: 66ms;
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(4),
+.app-shell[data-fx='full'] .ws-fold[data-phase='opening'] > .tty-fold-inner > .ws-sessions-wrap > .ws-sessions-list > :nth-child(4) {
+  animation-delay: 60ms;
 }
 
 .app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(5),
-.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(5) {
-  animation-delay: 88ms;
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(5),
+.app-shell[data-fx='full'] .ws-fold[data-phase='opening'] > .tty-fold-inner > .ws-sessions-wrap > .ws-sessions-list > :nth-child(5) {
+  animation-delay: 80ms;
 }
 
 .app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-process-body-wrap > .turn-process-items > :nth-child(n+6),
-.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(n+6) {
-  animation-delay: 105ms;
+.app-shell[data-fx='full'] .tty-fold[data-phase='opening'] > .tty-fold-inner > .turn-diff-files > .turn-diff-file:nth-child(n+6),
+.app-shell[data-fx='full'] .ws-fold[data-phase='opening'] > .tty-fold-inner > .ws-sessions-wrap > .ws-sessions-list > :nth-child(n+6) {
+  animation-delay: 95ms;
+}
+
+/* Paginated "Show more" batch reveals only the newly added rows */
+.app-shell:not([data-fx='off']) .ws-fold[data-phase='open'] .session-item[data-page-reveal='true'] {
+  animation: tty-fold-item-in 165ms cubic-bezier(0.16, 1, 0.3, 1) var(--row-reveal-delay, 0ms) backwards;
 }
 
 /* Matching crisp reveal when opening a PlanTracker <details> checklist */
@@ -966,6 +985,8 @@
 .app-shell[data-fx='off'] .tty-fold,
 .app-shell[data-fx='off'] .turn-process-chevron,
 .app-shell[data-fx='off'] .thinking-chevron,
+.app-shell[data-fx='off'] .tree-chevron-svg,
+.app-shell[data-fx='off'] .ws-item-tail,
 .app-shell[data-fx='off'] .plan-bar-head::before {
   transition: none !important;
 }
@@ -974,6 +995,8 @@
 .app-shell[data-fx='off'] .tty-fold-inner,
 .app-shell[data-fx='off'] .turn-process-rail,
 .app-shell[data-fx='off'] .thinking-rail,
+.app-shell[data-fx='off'] .ws-tree-rail,
+.app-shell[data-fx='off'] .ws-sessions-list > *,
 .app-shell[data-fx='off'] .plan-items,
 .app-shell[data-fx='off'] .plan-item {
   animation: none !important;
@@ -1210,6 +1233,8 @@
   .tty-fold-inner,
   .turn-process-rail,
   .thinking-rail,
+  .ws-tree-rail,
+  .ws-sessions-list > *,
   .turn-process-items > *,
   .turn-diff-file,
   .plan-items,
@@ -1220,6 +1245,9 @@
   .tty-fold,
   .turn-process-chevron,
   .thinking-chevron,
+  .tree-chevron-svg,
+  .ws-item-tail,
+  .ws-more-icon,
   .plan-bar-head::before,
   .tui-sidebar,
   .tui-inspector,

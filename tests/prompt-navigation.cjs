@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 async function openHistory(t, prompts) {
   const page = await openRenderer(t, {
@@ -17,6 +17,7 @@ async function openHistory(t, prompts) {
       { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Reply ' + (index + 1) + '\n\n$$\nE_{' + index + '}=0\n$$' } },
     ]) };
   }, prompts);
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   await page.locator('.assistant-markdown').last().getByText('Reply ' + prompts.length, { exact: true }).waitFor();
   return page;

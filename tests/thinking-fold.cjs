@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('thinking opens while streaming and folds once at each visible phase boundary', async (t) => {
   const page = await openRenderer(t);
@@ -46,6 +46,7 @@ test('thinking opens while streaming and folds once at each visible phase bounda
   // Expand-all is an action, not a standing preference for freshly mounted history.
   await page.keyboard.press('Control+o');
   await blocks.last().locator('button[aria-expanded=true]').waitFor();
+  await expandWorkspace(page, '/fixture');
   const chat = id => page.locator('.session-item').filter({ hasText: 'Conversation ' + id }).click();
   await chat('B');
   await page.waitForFunction(() => !document.querySelector('.tui-thinking'));

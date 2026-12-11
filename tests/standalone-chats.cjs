@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('standalone chats live in their own sidebar area with isolated per-chat directories', async (t) => {
   const page = await openRenderer(t, {
@@ -45,6 +45,7 @@ test('standalone chats live in their own sidebar area with isolated per-chat dir
   });
 
   await page.waitForFunction(() => window.messages.some((m) => m.type === 'session_new'));
+  await expandWorkspace(page, '/fixture');
 
   const wsList = page.locator('.sidebar-workspace-sessions-list .session-item');
   const standaloneList = page.locator('.sidebar-standalone-list .session-item');

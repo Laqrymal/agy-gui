@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 async function dragRow(page, sourceLocator, targetLocator, position) {
   const srcBox = await sourceLocator.boundingBox();
@@ -63,6 +63,7 @@ test('workspaces, workspace sessions, and standalone chats can be reordered by d
   });
 
   await page.waitForFunction(() => document.querySelectorAll('.ws-item').length === 3);
+  await expandWorkspace(page, '/fixture');
   await page.waitForFunction(() => document.querySelectorAll('.sidebar-workspace-sessions-list .session-item').length === 3);
 
   // 1. Reorder workspaces: drag /beta before /fixture

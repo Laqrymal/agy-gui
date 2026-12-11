@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="orange"/></svg>';
 async function sendImage(page, bytes = svg) {
@@ -133,6 +133,7 @@ test('arrow keys reach deferred images and newly arrived images in the open chat
     ]).flat().concat(image('Latest chart')) };
     window.appendChart = () => emit({ type: 'session_update', params: { sessionId: 'B', update: image('New chart') } });
   }, Buffer.from(svg).toString('base64'));
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   await page.getByRole('button', { name: 'Enlarge Latest chart' }).click();
   assert.equal(await page.locator('.pending-history-text').filter({ hasText: 'Earlier chart' }).count(), 1);

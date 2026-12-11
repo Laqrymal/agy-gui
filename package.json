@@ -1,6 +1,6 @@
 {
   "name": "antigravity-tui-gui",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Native macOS desktop GUI client for the Antigravity CLI (agy acp)",
   "license": "MIT",
   "author": "Laqrymal",

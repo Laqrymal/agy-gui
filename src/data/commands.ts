@@ -35,16 +35,26 @@ export function slashCommandBadgeMeta(kind: SlashCommandKind): { label: string; 
   return { label: 'TUI', glyph: '▪' };
 }
 
+export interface ExtractSlashCommandOptions {
+  /** Also match a command at end-of-string or before a newline (for sent/queued/edited prompts). */
+  allowEndOfText?: boolean;
+}
+
 /**
- * Peels leading `/<known-command> ` tokens from raw composer text so typing a
- * space after a known skill or command (or editing a queued prompt) materializes
- * interactive command pills while preserving the remaining prompt text.
+ * Peels leading `/<known-command>` tokens from prompt text.
+ * During live typing (`allowEndOfText: false`), requires trailing space/tab so
+ * partial commands stay editable in the SlashMenu. For sent, queued, or edited
+ * messages (`allowEndOfText: true`), also matches commands followed by newline
+ * or end-of-string.
  */
 export function extractLeadingSlashCommands(
   raw: string,
   catalog: SlashCommandItem[],
+  options: ExtractSlashCommandOptions = {},
 ): { extracted: SlashCommandItem[]; remainder: string } {
-  if (!raw.startsWith('/') || catalog.length === 0) {
+  const allowEndOfText = options.allowEndOfText === true;
+  const initial = allowEndOfText ? raw.trimStart() : raw;
+  if (!initial.startsWith('/') || catalog.length === 0) {
     return { extracted: [], remainder: raw };
   }
   const byName = new Map<string, SlashCommandItem>();
@@ -53,14 +63,20 @@ export function extractLeadingSlashCommands(
     if (!byName.has(key)) byName.set(key, item);
   }
   const extracted: SlashCommandItem[] = [];
-  let rest = raw;
+  let rest = initial;
+  const tokenRe = allowEndOfText
+    ? /^\/([a-z0-9:._-]+)(?:([ \t]+|\r?\n+)([\s\S]*)|()())$/i
+    : /^\/([a-z0-9:._-]+)([ \t]+)([\s\S]*)$/i;
   while (rest.startsWith('/')) {
-    const match = /^\/([a-z0-9:._-]+)([ \t]+)([\s\S]*)$/i.exec(rest);
+    const match = tokenRe.exec(rest);
     if (!match) break;
     const found = byName.get(match[1].toLowerCase());
     if (!found) break;
     extracted.push({ ...found, kind: classifySlashCommand(found) });
-    rest = match[3];
+    rest = match[3] ?? '';
+  }
+  if (extracted.length === 0) {
+    return { extracted: [], remainder: raw };
   }
   return { extracted, remainder: rest };
 }

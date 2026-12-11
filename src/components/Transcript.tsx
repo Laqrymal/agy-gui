@@ -4,6 +4,7 @@ import type {
   ConfigOption,
   PendingSessionInfo,
   PlanEntry,
+  SlashCommandItem,
   TranscriptEntry,
 } from '../types/acp';
 import { AssistantMessageBlock, UserMessageBlock } from './MessageBlock';
@@ -43,6 +44,7 @@ interface TranscriptProps {
   cwd: string;
   isStandalone?: boolean;
   configOptions: ConfigOption[];
+  commands?: SlashCommandItem[];
   onRespondPermission: (requestId: string, optionId: string) => void;
   onPreviewImage: (image: HTMLImageElement) => void;
   onPickFolder: () => void;
@@ -83,6 +85,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
   cwd,
   isStandalone = false,
   configOptions,
+  commands = [],
   onRespondPermission,
   onPreviewImage,
   onPickFolder,
@@ -464,6 +467,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
             id={entry.id}
             text={entry.text}
             attachments={entry.attachments}
+            commands={commands}
             deferHistory={!insideFold && entries.length > 24 && index < entries.length - 3}
             timestamp={entry.timestamp}
             isStreaming={isStreaming}
@@ -569,7 +573,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
       return renderEntry(node.entry, node.originalIndex, false);
     }).filter(row => row !== null);
   },
-    [displayNodes, entries.length, plan, isStreaming, userActions, globalExpanded, activePermissionId, onRespondPermission, showPromptDiff, gitEnabled, autoExpandPromptDiff, onOpenGitPanel, onGitMutated, onMarkTurnDiffReverted, justFinishedTurnId, landingId]);
+    [displayNodes, entries.length, plan, isStreaming, userActions, commands, globalExpanded, activePermissionId, onRespondPermission, showPromptDiff, gitEnabled, autoExpandPromptDiff, onOpenGitPanel, onGitMutated, onMarkTurnDiffReverted, justFinishedTurnId, landingId]);
 
   // Small, stable groups bound layout and paint work without estimating
   // page heights or removing any selectable rows and controls.

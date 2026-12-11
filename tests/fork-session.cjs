@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('forking a chat adds it to the sidebar immediately with a fork badge and deduplicates once persisted', async (t) => {
   const page = await openRenderer(t, {
@@ -38,6 +38,7 @@ test('forking a chat adds it to the sidebar immediately with a fork badge and de
   });
 
   // Load Conversation B
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Original Physics Chat' }).click();
   await page.getByText('Parent answer', { exact: true }).waitFor();
 

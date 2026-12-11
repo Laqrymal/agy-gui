@@ -9,21 +9,100 @@ import {
   type DropPosition,
 } from '../data/workspaces';
 import { PaneLock } from './AmbientFx';
+import { FoldBody } from './FoldBody';
 import { ResizeHandle } from './ResizeHandle';
 import { BrailleSpinner } from './TerminalWidgets';
 import { clampValue, PANEL_LIMITS } from '../hooks/usePanelLayout';
 
-export type SessionScope = 'all' | 'workspace';
+const SESSIONS_PAGE_SIZE = 5;
+
+const ChevronIcon: React.FC<{ open: boolean; className?: string }> = ({ open, className }) => (
+  <svg
+    className={className ? `tree-chevron-svg ${className}` : 'tree-chevron-svg'}
+    data-open={open}
+    width="10"
+    height="10"
+    viewBox="0 0 10 10"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M3.25 1.85L6.75 5L3.25 8.15"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    />
+  </svg>
+);
+
+const EmptyNodeIcon: React.FC = () => (
+  <svg
+    className="tree-node-empty-svg"
+    width="10"
+    height="10"
+    viewBox="0 0 10 10"
+    fill="none"
+    aria-hidden="true"
+  >
+    <rect x="3.75" y="3.75" width="2.5" height="2.5" stroke="currentColor" strokeWidth="1.1" />
+  </svg>
+);
+
+const PlusIcon: React.FC = () => (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+    <path d="M5 1.75V8.25M1.75 5H8.25" stroke="currentColor" strokeWidth="1.35" strokeLinecap="square" />
+  </svg>
+);
+
+const CloseIcon: React.FC = () => (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+    <path d="M2.25 2.25L7.75 7.75M7.75 2.25L2.25 7.75" stroke="currentColor" strokeWidth="1.35" strokeLinecap="square" />
+  </svg>
+);
+
+const EditIcon: React.FC = () => (
+  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+    <path
+      d="M6.85 1.5L8.5 3.15L3.35 8.3L1.5 8.5L1.7 6.65L6.85 1.5Z"
+      stroke="currentColor"
+      strokeWidth="1.15"
+      strokeLinejoin="miter"
+    />
+  </svg>
+);
+
+const MoreChevronIcon: React.FC<{ up?: boolean }> = ({ up = false }) => (
+  <svg
+    className="ws-more-icon"
+    data-up={up || undefined}
+    width="9"
+    height="9"
+    viewBox="0 0 10 10"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M2 3.5L5 6.75L8 3.5"
+      stroke="currentColor"
+      strokeWidth="1.35"
+      strokeLinecap="square"
+      strokeLinejoin="miter"
+    />
+  </svg>
+);
 
 type DragKind = 'workspace' | 'workspace-session' | 'standalone-session';
 interface DragSource {
   kind: DragKind;
   id: string;
+  workspaceKey?: string;
 }
 interface DropTarget {
   kind: DragKind;
   id: string;
   position: DropPosition;
+  workspaceKey?: string;
 }
 
 interface SidebarProps {
@@ -40,8 +119,6 @@ interface SidebarProps {
   activeCwd: string;
   pendingCwd: string | null;
   standaloneRoot?: string;
-  sessionScope: SessionScope;
-  onSessionScopeChange: (scope: SessionScope) => void;
   workspaces: string[];
   onNewSession: (targetCwd?: string) => void;
   onNewStandaloneSession: () => void;
@@ -56,10 +133,7 @@ interface SidebarProps {
   onRemoveWorkspace: (workspacePath: string) => void;
   onOpenSettings: () => void;
   width?: number | null;
-  workspacesHeight?: number | null;
   standaloneHeight?: number | null;
-  onResizeWorkspaces?: (height: number) => void;
-  onResetWorkspacesHeight?: () => void;
   onResizeStandalone?: (height: number) => void;
   onResetStandaloneHeight?: () => void;
   onResizingChange?: (axis: 'x' | 'y' | null) => void;
@@ -100,8 +174,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeCwd,
   pendingCwd,
   standaloneRoot,
-  sessionScope,
-  onSessionScopeChange,
   workspaces,
   onNewSession,
   onNewStandaloneSession,
@@ -116,19 +188,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onRemoveWorkspace,
   onOpenSettings,
   width = null,
-  workspacesHeight = null,
   standaloneHeight = null,
-  onResizeWorkspaces,
-  onResetWorkspacesHeight,
   onResizeStandalone,
   onResetStandaloneHeight,
   onResizingChange,
 }) => {
   const [query, setQuery] = useState('');
   const [workspacesOpen, setWorkspacesOpen] = useState(true);
-  const [sessionsOpen, setSessionsOpen] = useState(true);
   const [standaloneOpen, setStandaloneOpen] = useState(true);
-  const [lastWorkspaceCwd, setLastWorkspaceCwd] = useState('');
+  const [expandedWorkspaces, setExpandedWorkspaces] = useState<Set<string>>(() => new Set());
+  const [visibleCountByWs, setVisibleCountByWs] = useState<Record<string, number>>({});
+  const [revealedFromByWs, setRevealedFromByWs] = useState<Record<string, number>>({});
   const [addingPath, setAddingPath] = useState(false);
   const [pathDraft, setPathDraft] = useState('');
   const [pathError, setPathError] = useState<string | null>(null);
@@ -151,6 +221,57 @@ export const Sidebar: React.FC<SidebarProps> = ({
     dragSourceRef.current = null;
     setDraggingItem(null);
     setDropTarget(null);
+  }, []);
+
+  const expandWorkspace = useCallback((normCwd: string) => {
+    if (!normCwd) return;
+    setExpandedWorkspaces((prev) => {
+      if (prev.has(normCwd)) return prev;
+      const next = new Set(prev);
+      next.add(normCwd);
+      return next;
+    });
+  }, []);
+
+  const toggleWorkspaceExpanded = useCallback((normCwd: string) => {
+    setExpandedWorkspaces((prev) => {
+      const next = new Set(prev);
+      if (next.has(normCwd)) next.delete(normCwd);
+      else next.add(normCwd);
+      return next;
+    });
+    setRevealedFromByWs((prev) => {
+      if (!(normCwd in prev)) return prev;
+      const next = { ...prev };
+      delete next[normCwd];
+      return next;
+    });
+  }, []);
+
+  const showMoreSessions = useCallback((normCwd: string) => {
+    setVisibleCountByWs((prev) => {
+      const current = prev[normCwd] ?? SESSIONS_PAGE_SIZE;
+      setRevealedFromByWs((rPrev) => ({ ...rPrev, [normCwd]: current }));
+      return {
+        ...prev,
+        [normCwd]: current + SESSIONS_PAGE_SIZE,
+      };
+    });
+  }, []);
+
+  const showLessSessions = useCallback((normCwd: string) => {
+    setVisibleCountByWs((prev) => {
+      if ((prev[normCwd] ?? SESSIONS_PAGE_SIZE) <= SESSIONS_PAGE_SIZE) return prev;
+      const next = { ...prev };
+      delete next[normCwd];
+      return next;
+    });
+    setRevealedFromByWs((prev) => {
+      if (!(normCwd in prev)) return prev;
+      const next = { ...prev };
+      delete next[normCwd];
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -201,24 +322,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const normalizedActiveCwd = normalizeWorkspacePath(activeCwd);
   const isStandaloneActive = isStandaloneWorkspacePath(activeCwd, standaloneRoot);
 
-  useEffect(() => {
-    const candidate = pendingCwd ?? activeCwd;
-    if (candidate && !isStandaloneWorkspacePath(candidate, standaloneRoot)) {
-      setLastWorkspaceCwd(normalizeWorkspacePath(candidate));
-    }
-  }, [activeCwd, pendingCwd, standaloneRoot]);
-
-  const sessionListCwd = useMemo(() => {
-    if (pendingCwd && !isStandaloneWorkspacePath(pendingCwd, standaloneRoot)) {
-      return normalizeWorkspacePath(pendingCwd);
-    }
-    if (!isStandaloneActive && normalizedActiveCwd) {
-      return normalizedActiveCwd;
-    }
-    if (lastWorkspaceCwd) return lastWorkspaceCwd;
-    return workspaces[0] ? normalizeWorkspacePath(workspaces[0]) : '';
-  }, [pendingCwd, standaloneRoot, isStandaloneActive, normalizedActiveCwd, lastWorkspaceCwd, workspaces]);
-
   const { workspaceSessions, standaloneSessions } = useMemo(() => {
     const wsList: SessionSummary[] = [];
     const standaloneList: SessionSummary[] = [];
@@ -232,39 +335,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return { workspaceSessions: wsList, standaloneSessions: standaloneList };
   }, [sessions, standaloneRoot]);
 
-  const sessionCountByWs = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const s of workspaceSessions) {
-      const key = normalizeWorkspacePath(s.cwd);
-      counts.set(key, (counts.get(key) || 0) + 1);
-    }
-    return counts;
-  }, [workspaceSessions]);
-
   const orderedWorkspaceSessions = useMemo(
     () => applySessionOrder(workspaceSessions, sessionOrder),
     [workspaceSessions, sessionOrder]
   );
 
-  const scopedWorkspaceSessions = useMemo(() => {
-    if (sessionScope === 'workspace' && sessionListCwd) {
-      return orderedWorkspaceSessions.filter((s) => normalizeWorkspacePath(s.cwd) === sessionListCwd);
+  const sessionsByWs = useMemo(() => {
+    const grouped = new Map<string, SessionSummary[]>();
+    for (const s of orderedWorkspaceSessions) {
+      const key = normalizeWorkspacePath(s.cwd);
+      const list = grouped.get(key);
+      if (list) list.push(s);
+      else grouped.set(key, [s]);
     }
-    return orderedWorkspaceSessions;
-  }, [orderedWorkspaceSessions, sessionScope, sessionListCwd]);
+    return grouped;
+  }, [orderedWorkspaceSessions]);
 
-  const scopedWorkspaceSessionIds = useMemo(
-    () => scopedWorkspaceSessions.map((s) => s.sessionId),
-    [scopedWorkspaceSessions]
-  );
-
-  const filteredWorkspaceSessions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return scopedWorkspaceSessions;
-    return scopedWorkspaceSessions.filter(
-      (s) => (s.title || 'Untitled session').toLowerCase().includes(q) || (s.cwd || '').toLowerCase().includes(q)
-    );
-  }, [scopedWorkspaceSessions, query]);
+  // If an already-expanded workspace has its active session past the currently shown page
+  // (e.g., opened via Command Palette), reveal enough pages to keep it visible without auto-expanding folded workspaces.
+  useEffect(() => {
+    if (!activeSessionId) return;
+    for (const [wsKey, list] of sessionsByWs.entries()) {
+      const idx = list.findIndex((s) => s.sessionId === activeSessionId);
+      if (idx >= SESSIONS_PAGE_SIZE) {
+        const needed = Math.ceil((idx + 1) / SESSIONS_PAGE_SIZE) * SESSIONS_PAGE_SIZE;
+        setVisibleCountByWs((prev) =>
+          (prev[wsKey] ?? SESSIONS_PAGE_SIZE) >= needed ? prev : { ...prev, [wsKey]: needed }
+        );
+        break;
+      }
+    }
+  }, [activeSessionId, sessionsByWs]);
 
   const orderedStandaloneSessions = useMemo(
     () => applySessionOrder(standaloneSessions, sessionOrder),
@@ -276,27 +377,67 @@ export const Sidebar: React.FC<SidebarProps> = ({
     [orderedStandaloneSessions]
   );
 
+  const trimmedQuery = query.trim().toLowerCase();
+
+  const workspaceEntries = useMemo(() => {
+    const out: Array<{
+      ws: string;
+      norm: string;
+      allSessions: SessionSummary[];
+      matchedSessions: SessionSummary[];
+    }> = [];
+    for (const ws of workspaces) {
+      const norm = normalizeWorkspacePath(ws);
+      const allSessions = sessionsByWs.get(norm) ?? [];
+      if (!trimmedQuery) {
+        out.push({ ws, norm, allSessions, matchedSessions: allSessions });
+        continue;
+      }
+      const wsMatches =
+        workspaceName(ws).toLowerCase().includes(trimmedQuery) ||
+        norm.toLowerCase().includes(trimmedQuery);
+      const matchedSessions = allSessions.filter(
+        (s) =>
+          (s.title || 'Untitled session').toLowerCase().includes(trimmedQuery) ||
+          (s.cwd || '').toLowerCase().includes(trimmedQuery)
+      );
+      if (wsMatches || matchedSessions.length > 0) {
+        out.push({
+          ws,
+          norm,
+          allSessions,
+          matchedSessions: matchedSessions.length > 0 ? matchedSessions : allSessions,
+        });
+      }
+    }
+    return out;
+  }, [workspaces, sessionsByWs, trimmedQuery]);
+
   const filteredStandaloneSessions = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return orderedStandaloneSessions;
+    if (!trimmedQuery) return orderedStandaloneSessions;
     return orderedStandaloneSessions.filter(
-      (s) => (s.title || 'New chat').toLowerCase().includes(q) || 'standalone'.includes(q)
+      (s) => (s.title || 'New chat').toLowerCase().includes(trimmedQuery) || 'standalone'.includes(trimmedQuery)
     );
-  }, [orderedStandaloneSessions, query]);
+  }, [orderedStandaloneSessions, trimmedQuery]);
 
   const computeDropPosition = (e: React.DragEvent<HTMLElement>): DropPosition => {
     const rect = e.currentTarget.getBoundingClientRect();
     return e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
   };
 
-  const handleItemDragStart = useCallback((kind: DragKind, id: string, e: React.DragEvent<HTMLElement>) => {
+  const handleItemDragStart = useCallback((
+    kind: DragKind,
+    id: string,
+    e: React.DragEvent<HTMLElement>,
+    workspaceKey?: string,
+  ) => {
     const targetEl = e.target as HTMLElement | null;
     if (targetEl?.closest('input, textarea, form')) {
       e.preventDefault();
       return;
     }
     e.stopPropagation();
-    const source: DragSource = { kind, id };
+    const source: DragSource = { kind, id, workspaceKey };
     dragSourceRef.current = source;
     setDraggingItem(source);
     setDropTarget(null);
@@ -309,9 +450,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   }, []);
 
-  const handleItemDragOver = useCallback((kind: DragKind, targetId: string, e: React.DragEvent<HTMLElement>) => {
+  const handleItemDragOver = useCallback((
+    kind: DragKind,
+    targetId: string,
+    e: React.DragEvent<HTMLElement>,
+    workspaceKey?: string,
+  ) => {
     const source = dragSourceRef.current;
     if (!source || source.kind !== kind) return;
+    if (kind === 'workspace-session' && source.workspaceKey !== workspaceKey) return;
     e.preventDefault();
     e.stopPropagation();
     e.dataTransfer.dropEffect = 'move';
@@ -321,9 +468,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
     const position = computeDropPosition(e);
     setDropTarget((prev) =>
-      prev && prev.kind === kind && prev.id === targetId && prev.position === position
+      prev &&
+      prev.kind === kind &&
+      prev.id === targetId &&
+      prev.position === position &&
+      prev.workspaceKey === workspaceKey
         ? prev
-        : { kind, id: targetId, position }
+        : { kind, id: targetId, position, workspaceKey }
     );
   }, []);
 
@@ -333,7 +484,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setDropTarget((prev) => (prev && prev.kind === kind && prev.id === targetId ? null : prev));
   }, []);
 
-  const handleItemDrop = useCallback((kind: DragKind, targetId: string, e: React.DragEvent<HTMLElement>) => {
+  const handleItemDrop = useCallback((
+    kind: DragKind,
+    targetId: string,
+    e: React.DragEvent<HTMLElement>,
+    workspaceKey?: string,
+  ) => {
     let source = dragSourceRef.current;
     if (!source) {
       try {
@@ -341,14 +497,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<DragSource>;
           if (parsed && typeof parsed.id === 'string' && parsed.kind === kind) {
-            source = { kind, id: parsed.id };
+            source = {
+              kind,
+              id: parsed.id,
+              workspaceKey: typeof parsed.workspaceKey === 'string' ? parsed.workspaceKey : undefined,
+            };
           }
         }
       } catch {
         // ignore invalid payload
       }
     }
-    if (!source || source.kind !== kind) {
+    if (!source || source.kind !== kind || (kind === 'workspace-session' && source.workspaceKey !== workspaceKey)) {
       clearDragState();
       return;
     }
@@ -361,17 +521,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (source.id !== targetId) {
       if (kind === 'workspace') {
         onReorderWorkspaces?.(source.id, targetId, position);
-      } else if (kind === 'workspace-session') {
-        onReorderSessions?.(scopedWorkspaceSessionIds, source.id, targetId, position);
-      } else {
+      } else if (kind === 'workspace-session' && workspaceKey) {
+        const bucketIds = (sessionsByWs.get(workspaceKey) ?? []).map((s) => s.sessionId);
+        onReorderSessions?.(bucketIds, source.id, targetId, position);
+      } else if (kind === 'standalone-session') {
         onReorderSessions?.(orderedStandaloneSessionIds, source.id, targetId, position);
       }
     }
     clearDragState();
-  }, [clearDragState, dropTarget, onReorderSessions, onReorderWorkspaces, orderedStandaloneSessionIds, scopedWorkspaceSessionIds]);
+  }, [clearDragState, dropTarget, onReorderSessions, onReorderWorkspaces, orderedStandaloneSessionIds, sessionsByWs]);
 
   const minute = Math.floor(Date.now() / 60_000);
-  const renderSessionRow = useCallback((session: SessionSummary, isStandaloneRow: boolean) => {
+  const renderSessionRow = useCallback((
+    session: SessionSummary,
+    isStandaloneRow: boolean,
+    workspaceKey?: string,
+    canReorderInBucket = false,
+    revealDelayIndex?: number,
+  ) => {
     const dragKind: DragKind = isStandaloneRow ? 'standalone-session' : 'workspace-session';
     const isActive = session.sessionId === activeSessionId;
     const isLoading = Boolean(pendingSessionId && session.sessionId === pendingSessionId);
@@ -386,19 +553,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
       !isRenaming &&
       !isConfirmingDelete &&
       !isDeleting &&
-      (isStandaloneRow ? orderedStandaloneSessions.length > 1 : scopedWorkspaceSessions.length > 1);
+      canReorderInBucket;
     const isDragging = draggingItem?.kind === dragKind && draggingItem.id === session.sessionId;
     const dropPos =
       dropTarget?.kind === dragKind && dropTarget.id === session.sessionId ? dropTarget.position : undefined;
     const statusPrefix = isDeleting ? 'Deleting · ' : isLoading ? 'Loading · ' : isRunning ? 'Running · ' : isUnread ? 'Unread response · ' : '';
     const locationLabel = isStandaloneRow ? 'Standalone chat (isolated)' : shortHome(session.cwd);
+    const rowStyle =
+      revealDelayIndex !== undefined
+        ? ({ '--row-reveal-delay': `${Math.min(revealDelayIndex, 4) * 22}ms` } as React.CSSProperties)
+        : undefined;
     return (
       <div
         key={session.sessionId}
         className="session-item"
+        style={rowStyle}
         draggable={canDrag}
         data-session-id={session.sessionId}
         data-standalone={isStandaloneRow || undefined}
+        data-nested={!isStandaloneRow || undefined}
+        data-page-reveal={revealDelayIndex !== undefined ? 'true' : undefined}
         data-active={isActive && !pendingSessionId}
         data-loading={isLoading || undefined}
         data-deleting={isDeleting || undefined}
@@ -410,10 +584,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         data-unread={isUnread}
         data-forked={isForked || undefined}
         data-renaming={isRenaming || undefined}
-        onDragStart={canDrag ? (e) => handleItemDragStart(dragKind, session.sessionId, e) : undefined}
-        onDragOver={(e) => handleItemDragOver(dragKind, session.sessionId, e)}
+        onDragStart={canDrag ? (e) => handleItemDragStart(dragKind, session.sessionId, e, workspaceKey) : undefined}
+        onDragOver={(e) => handleItemDragOver(dragKind, session.sessionId, e, workspaceKey)}
         onDragLeave={(e) => handleItemDragLeave(dragKind, session.sessionId, e)}
-        onDrop={(e) => handleItemDrop(dragKind, session.sessionId, e)}
+        onDrop={(e) => handleItemDrop(dragKind, session.sessionId, e, workspaceKey)}
         onDragEnd={clearDragState}
       >
         {isRenaming ? (
@@ -474,7 +648,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               title={`${statusPrefix}${session.title}\n${locationLabel}`}
             >
               <span className="session-item-glyph">
-                {isLoading || isDeleting ? <BrailleSpinner /> : isActive && !pendingSessionId ? '❯' : ' '}
+                {isLoading || isDeleting ? <BrailleSpinner /> : isActive && !pendingSessionId ? '❯' : ''}
               </span>
               <span className="session-item-title">{session.title || (isStandaloneRow ? 'New chat' : 'untitled')}</span>
             </button>
@@ -529,9 +703,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         e.stopPropagation();
                         startRename(session);
                       }}
+                      title="Rename session"
                       aria-label={`Rename ${session.title || 'session'}`}
                     >
-                      ✎
+                      <EditIcon />
                     </button>
                   )}
                   {onDeleteSession && (
@@ -543,9 +718,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         setRenamingId(null);
                         setConfirmDeleteId(session.sessionId);
                       }}
+                      title="Delete session"
                       aria-label={`Delete ${session.title || 'session'}`}
                     >
-                      ×
+                      <CloseIcon />
                     </button>
                   )}
                   {isRunning ? (
@@ -575,16 +751,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
     );
-  }, [activeSessionId, pendingSessionId, deletingSessions, confirmDeleteId, runningSessions, unreadSessions, renamingId, renameDraft, onSelectSession, onRenameSession, onDeleteSession, onReorderSessions, orderedStandaloneSessions.length, scopedWorkspaceSessions.length, draggingItem, dropTarget, handleItemDragStart, handleItemDragOver, handleItemDragLeave, handleItemDrop, clearDragState, startRename, cancelRename, commitRename, minute]);
-
-  const workspaceSessionRows = useMemo(
-    () => filteredWorkspaceSessions.map((session) => renderSessionRow(session, false)),
-    [filteredWorkspaceSessions, renderSessionRow]
-  );
+  }, [activeSessionId, pendingSessionId, deletingSessions, confirmDeleteId, runningSessions, unreadSessions, renamingId, renameDraft, onSelectSession, onRenameSession, onDeleteSession, onReorderSessions, draggingItem, dropTarget, handleItemDragStart, handleItemDragOver, handleItemDragLeave, handleItemDrop, clearDragState, startRename, cancelRename, commitRename, minute]);
 
   const standaloneSessionRows = useMemo(
-    () => filteredStandaloneSessions.map((session) => renderSessionRow(session, true)),
-    [filteredStandaloneSessions, renderSessionRow]
+    () =>
+      filteredStandaloneSessions.map((session) =>
+        renderSessionRow(session, true, undefined, orderedStandaloneSessions.length > 1)
+      ),
+    [filteredStandaloneSessions, orderedStandaloneSessions.length, renderSessionRow]
   );
 
   const handlePickClick = async () => {
@@ -646,21 +820,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ? ({ '--sidebar-custom-w': `${width}px` } as React.CSSProperties)
     : undefined;
 
-  const getWorkspacesHeight = useCallback(
-    () => wsListRef.current?.getBoundingClientRect().height ?? PANEL_LIMITS.workspaces.default,
-    []
-  );
-
-  const handleResizeWorkspaces = useCallback(
-    (startSize: number, delta: number) => {
-      if (!onResizeWorkspaces) return;
-      const stageH = sidebarStageRef.current?.getBoundingClientRect().height ?? 720;
-      const maxH = Math.min(PANEL_LIMITS.workspaces.max, Math.max(120, stageH - 240));
-      onResizeWorkspaces(clampValue(startSize + delta, PANEL_LIMITS.workspaces.min, maxH));
-    },
-    [onResizeWorkspaces]
-  );
-
   const getStandaloneHeight = useCallback(
     () => standalonePaneRef.current?.getBoundingClientRect().height ?? 160,
     []
@@ -670,7 +829,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     (startSize: number, delta: number) => {
       if (!onResizeStandalone) return;
       const stageH = sidebarStageRef.current?.getBoundingClientRect().height ?? 720;
-      const maxH = Math.min(PANEL_LIMITS.standalone.max, Math.max(120, stageH - 220));
+      const maxH = Math.min(PANEL_LIMITS.standalone.max, Math.max(120, stageH - 180));
       onResizeStandalone(clampValue(startSize - delta, PANEL_LIMITS.standalone.min, maxH));
     },
     [onResizeStandalone]
@@ -699,342 +858,351 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <div className="sidebar-stage" ref={sidebarStageRef}>
-      <div className="sidebar-top">
-        <div className="sidebar-action-row">
-          <button
-            type="button"
-            className="sidebar-new-link"
-            onClick={() => onNewStandaloneSession()}
-            title="New standalone chat in an isolated hidden folder"
-          >
-            <span>+ new chat</span>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-add-ws-btn"
-            onClick={() => void handlePickClick()}
-            disabled={picking}
-            title="Add workspace folder via Finder (or click [cd] to type path)"
-          >
-            <span>{picking ? '…' : '+ workspace'}</span>
-          </button>
-        </div>
-
-        <div className="sidebar-search">
-          <span style={{ color: 'var(--fg-dim)' }}>/</span>
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="filter…"
-            aria-label="Filter sessions"
-          />
-        </div>
-      </div>
-
-      {/* Workspaces section */}
-      <div className="sidebar-section">
-        <div className="sidebar-section-head">
-          <button
-            type="button"
-            className="sidebar-section-toggle"
-            onClick={() => setWorkspacesOpen((v) => !v)}
-            aria-expanded={workspacesOpen}
-          >
-            <span>{workspacesOpen ? '▾' : '▸'}</span>
-            <span>workspaces</span>
-            <span className="sidebar-section-count tabular">({workspaces.length})</span>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-mini-action"
-            data-active={addingPath}
-            onClick={togglePathEntry}
-            title="Add workspace by typing a path"
-          >
-            {addingPath ? '[×]' : '[cd]'}
-          </button>
-        </div>
-
-        {pathFormPresence.mounted && (
-          <form
-            className="sidebar-add-path-form tty-line-box"
-            data-presence={pathFormPresence.phase}
-            onSubmit={(e) => void handlePathSubmit(e)}
-          >
-            <div className="sidebar-add-path-row">
-              <span className="sidebar-add-path-prompt">cd</span>
-              <input
-                ref={pathInputRef}
-                type="text"
-                className="sidebar-add-path-input"
-                value={pathDraft}
-                onChange={(e) => {
-                  setPathDraft(e.target.value);
-                  if (pathError) setPathError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setAddingPath(false);
-                    setPathError(null);
-                  }
-                }}
-                placeholder="~/Desktop/project"
-                aria-label="Workspace folder path"
-              />
-              <button type="submit" className="sidebar-mini-action" title="Add folder">
-                ↵
-              </button>
-            </div>
-            {pathError && <div className="sidebar-add-path-err">{pathError}</div>}
-          </form>
-        )}
-
-        {workspacesOpen && (
-          <div
-            ref={wsListRef}
-            className="sidebar-ws-list"
-            style={
-              workspacesHeight !== null
-                ? { height: `${workspacesHeight}px`, maxHeight: 'none' }
-                : undefined
-            }
-          >
-            {workspaces.map((ws) => {
-              const norm = normalizeWorkspacePath(ws);
-              const isActive = !isStandaloneActive && norm === normalizedActiveCwd;
-              const isPending = Boolean(pendingCwd) && norm === normalizeWorkspacePath(pendingCwd!);
-              const count = sessionCountByWs.get(norm) || 0;
-              const canDragWs = Boolean(onReorderWorkspaces) && workspaces.length > 1;
-              const isDraggingWs = draggingItem?.kind === 'workspace' && draggingItem.id === norm;
-              const dropPosWs =
-                dropTarget?.kind === 'workspace' && dropTarget.id === norm ? dropTarget.position : undefined;
-              return (
-                <div
-                  key={ws}
-                  className="ws-item"
-                  draggable={canDragWs}
-                  data-active={isActive}
-                  data-workspace-path={ws}
-                  data-dragging={isDraggingWs || undefined}
-                  data-drop-position={dropPosWs}
-                  onDragStart={canDragWs ? (e) => handleItemDragStart('workspace', norm, e) : undefined}
-                  onDragOver={(e) => handleItemDragOver('workspace', norm, e)}
-                  onDragLeave={(e) => handleItemDragLeave('workspace', norm, e)}
-                  onDrop={(e) => handleItemDrop('workspace', norm, e)}
-                  onDragEnd={clearDragState}
-                >
-                  <button
-                    type="button"
-                    className="ws-item-main"
-                    aria-busy={isPending || undefined}
-                    aria-current={isActive ? 'location' : undefined}
-                    onClick={() => onSelectWorkspace(ws)}
-                  >
-                    <span className="session-item-glyph">{isPending ? '…' : isActive ? '❯' : '·'}</span>
-                    <span className="ws-item-name">{workspaceName(ws)}</span>
-                  </button>
-
-                  <span className="ws-item-tail">
-                    {isPending && <span className="ws-item-count">opening…</span>}
-                    {count > 0 && <span className="ws-item-count tabular">{count}</span>}
-                    <button
-                      type="button"
-                      className="ws-item-action"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSessionScopeChange('workspace');
-                        onNewSession(ws);
-                      }}
-                      title={`New session in ${workspaceName(ws)}`}
-                      aria-label={`New session in ${workspaceName(ws)}`}
-                    >
-                      +
-                    </button>
-                    {workspaces.length > 1 && (
-                      <button
-                        type="button"
-                        className="ws-item-action"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onRemoveWorkspace(ws);
-                        }}
-                        title={`Unpin ${workspaceName(ws)} from sidebar`}
-                        aria-label={`Remove ${workspaceName(ws)}`}
-                      >
-                        ×
-                      </button>
-                    )}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {workspacesOpen && onResizeWorkspaces && onResetWorkspacesHeight && (
-        <ResizeHandle
-          axis="y"
-          edge="workspaces"
-          label="Resize workspaces list height"
-          getStartSize={getWorkspacesHeight}
-          onResize={handleResizeWorkspaces}
-          onReset={onResetWorkspacesHeight}
-          onActiveChange={onResizingChange}
-        />
-      )}
-
-      {/* Workspace sessions pane */}
-      <div
-        className="sidebar-pane sidebar-sessions-pane"
-        data-open={sessionsOpen}
-      >
-        <div className="sidebar-section-head sidebar-sessions-head">
-          <button
-            type="button"
-            className="sidebar-section-toggle"
-            onClick={() => setSessionsOpen((v) => !v)}
-            aria-expanded={sessionsOpen}
-          >
-            <span>{sessionsOpen ? '▾' : '▸'}</span>
-            <span>sessions</span>
-          </button>
-          <span className="sidebar-scope-switch">
+        <div className="sidebar-top">
+          <div className="sidebar-action-row">
             <button
               type="button"
-              className="sidebar-mini-action"
-              data-active={sessionScope === 'all'}
-              aria-pressed={sessionScope === 'all'}
-              onClick={() => onSessionScopeChange('all')}
+              className="sidebar-new-link"
+              onClick={() => onNewStandaloneSession()}
+              title="New standalone chat in an isolated hidden folder"
             >
-              all
+              <span>+ new chat</span>
             </button>
-            <span style={{ color: 'var(--border-default)' }}>│</span>
+
             <button
               type="button"
-              className="sidebar-mini-action"
-              data-active={sessionScope === 'workspace'}
-              aria-pressed={sessionScope === 'workspace'}
-              onClick={() => onSessionScopeChange('workspace')}
-              title={`Show only sessions in ${workspaceName(sessionListCwd)}`}
+              className="sidebar-add-ws-btn"
+              onClick={() => void handlePickClick()}
+              disabled={picking}
+              title="Add workspace folder via Finder (or click [cd] to type path)"
             >
-              this
+              <span>{picking ? '…' : '+ workspace'}</span>
             </button>
-            {sessionListCwd && (
-              <>
-                <span style={{ color: 'var(--border-default)' }}>│</span>
-                <button
-                  type="button"
-                  className="sidebar-mini-action"
-                  onClick={() => {
-                    onSessionScopeChange('workspace');
-                    onNewSession(sessionListCwd);
-                  }}
-                  title={`New session in ${workspaceName(sessionListCwd)}`}
-                  aria-label={`New session in ${workspaceName(sessionListCwd)}`}
-                >
-                  +
-                </button>
-              </>
-            )}
-          </span>
+          </div>
+
+          <div className="sidebar-search">
+            <span style={{ color: 'var(--fg-dim)' }}>/</span>
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="filter…"
+              aria-label="Filter sessions"
+            />
+          </div>
         </div>
 
-        {sessionsOpen && (
-          <div className="sidebar-list sidebar-workspace-sessions-list">
-            {filteredWorkspaceSessions.length === 0 ? (
-              <div className="sidebar-empty-hint">
-                {sessionScope === 'workspace' ? 'no sessions in this workspace' : 'no matches'}
-              </div>
-            ) : (
-              workspaceSessionRows
-            )}
-          </div>
-        )}
-      </div>
-
-      {standaloneOpen && onResizeStandalone && onResetStandaloneHeight && (
-        <ResizeHandle
-          axis="y"
-          edge="standalone"
-          label="Resize standalone chats height"
-          getStartSize={getStandaloneHeight}
-          onResize={handleResizeStandalone}
-          onReset={onResetStandaloneHeight}
-          keyboardSign={-1}
-          onActiveChange={onResizingChange}
-        />
-      )}
-
-      {/* Standalone chats pane (isolated per-chat directories) */}
-      <div
-        ref={standalonePaneRef}
-        className="sidebar-pane sidebar-standalone-pane"
-        data-open={standaloneOpen}
-        data-empty={filteredStandaloneSessions.length === 0}
-        data-custom-height={standaloneOpen && standaloneHeight !== null ? 'true' : undefined}
-        style={
-          standaloneOpen && standaloneHeight !== null
-            ? { flex: `0 0 ${standaloneHeight}px`, minHeight: `${PANEL_LIMITS.standalone.min}px` }
-            : undefined
-        }
-        aria-label="Standalone chats"
-      >
-        <div className="sidebar-section-head sidebar-standalone-head">
-          <button
-            type="button"
-            className="sidebar-section-toggle"
-            onClick={() => setStandaloneOpen((v) => !v)}
-            aria-expanded={standaloneOpen}
-          >
-            <span>{standaloneOpen ? '▾' : '▸'}</span>
-            <span>standalone</span>
-            <span className="sidebar-section-count tabular">({standaloneSessions.length})</span>
-          </button>
-
-          <button
-            type="button"
-            className="sidebar-mini-action"
-            onClick={() => {
-              setStandaloneOpen(true);
-              onNewStandaloneSession();
-            }}
-            title="New isolated standalone chat"
-            aria-label="New standalone chat"
-          >
-            [+]
-          </button>
-        </div>
-
-        {standaloneOpen && (
-          <div className="sidebar-list sidebar-standalone-list">
-            {filteredStandaloneSessions.length === 0 ? (
-              <div className="sidebar-empty-hint">
-                {query.trim() ? 'no matching standalone chats' : 'no standalone chats yet'}
-              </div>
-            ) : (
-              standaloneSessionRows
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="sidebar-foot">
-        <button
-          type="button"
-          className="sidebar-settings-btn"
-          onClick={onOpenSettings}
-          title="Open Antigravity Settings (⌘,)"
+        {/* Unified Workspaces + nested sessions tree */}
+        <div
+          className="sidebar-pane sidebar-workspaces-pane"
+          data-open={workspacesOpen}
         >
-          <span>settings</span>
-          <span className="sidebar-settings-hint">⌘,</span>
-        </button>
-      </div>
+          <div className="sidebar-section-head">
+            <button
+              type="button"
+              className="sidebar-section-toggle"
+              onClick={() => setWorkspacesOpen((v) => !v)}
+              aria-expanded={workspacesOpen}
+            >
+              <ChevronIcon open={workspacesOpen} className="section-chevron-svg" />
+              <span>workspaces</span>
+              <span className="sidebar-section-count tabular">({workspaces.length})</span>
+            </button>
+
+            <button
+              type="button"
+              className="sidebar-mini-action"
+              data-active={addingPath}
+              onClick={togglePathEntry}
+              title="Add workspace by typing a path"
+            >
+              {addingPath ? '[×]' : '[cd]'}
+            </button>
+          </div>
+
+          {pathFormPresence.mounted && (
+            <form
+              className="sidebar-add-path-form tty-line-box"
+              data-presence={pathFormPresence.phase}
+              onSubmit={(e) => void handlePathSubmit(e)}
+            >
+              <div className="sidebar-add-path-row">
+                <span className="sidebar-add-path-prompt">cd</span>
+                <input
+                  ref={pathInputRef}
+                  type="text"
+                  className="sidebar-add-path-input"
+                  value={pathDraft}
+                  onChange={(e) => {
+                    setPathDraft(e.target.value);
+                    if (pathError) setPathError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setAddingPath(false);
+                      setPathError(null);
+                    }
+                  }}
+                  placeholder="~/Desktop/project"
+                  aria-label="Workspace folder path"
+                />
+                <button type="submit" className="sidebar-mini-action" title="Add folder">
+                  ↵
+                </button>
+              </div>
+              {pathError && <div className="sidebar-add-path-err">{pathError}</div>}
+            </form>
+          )}
+
+          {workspacesOpen && (
+            <div ref={wsListRef} className="sidebar-list sidebar-ws-list sidebar-ws-tree">
+              {workspaceEntries.length === 0 ? (
+                <div className="sidebar-empty-hint">no matches</div>
+              ) : (
+                workspaceEntries.map(({ ws, norm, allSessions, matchedSessions }) => {
+                  const isActive = !isStandaloneActive && norm === normalizedActiveCwd;
+                  const isPending = Boolean(pendingCwd) && norm === normalizeWorkspacePath(pendingCwd!);
+                  const totalCount = allSessions.length;
+                  const hasSessions = matchedSessions.length > 0;
+                  const isExpanded = hasSessions && (Boolean(trimmedQuery) || expandedWorkspaces.has(norm));
+                  const visibleLimit = visibleCountByWs[norm] ?? SESSIONS_PAGE_SIZE;
+                  const visibleSessions = matchedSessions.slice(0, visibleLimit);
+                  const remainingCount = Math.max(0, matchedSessions.length - visibleSessions.length);
+                  const canShowLess = visibleLimit > SESSIONS_PAGE_SIZE && matchedSessions.length > SESSIONS_PAGE_SIZE;
+                  const revealedFrom = revealedFromByWs[norm];
+                  const hasActiveVisibleSession =
+                    isExpanded &&
+                    Boolean(activeSessionId) &&
+                    !pendingSessionId &&
+                    visibleSessions.some((s) => s.sessionId === activeSessionId);
+                  const canDragWs = Boolean(onReorderWorkspaces) && workspaces.length > 1;
+                  const isDraggingWs = draggingItem?.kind === 'workspace' && draggingItem.id === norm;
+                  const dropPosWs =
+                    dropTarget?.kind === 'workspace' && dropTarget.id === norm ? dropTarget.position : undefined;
+
+                  return (
+                    <div
+                      key={ws}
+                      className="ws-group"
+                      data-workspace-path={ws}
+                      data-active={isActive}
+                      data-expanded={isExpanded}
+                      data-has-active-child={hasActiveVisibleSession || undefined}
+                    >
+                      <div
+                        className="ws-item"
+                        draggable={canDragWs}
+                        data-active={isActive}
+                        data-expanded={isExpanded}
+                        data-has-active-child={hasActiveVisibleSession || undefined}
+                        data-empty={!hasSessions || undefined}
+                        data-workspace-path={ws}
+                        data-dragging={isDraggingWs || undefined}
+                        data-drop-position={dropPosWs}
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest('button')) return;
+                          if (hasSessions) toggleWorkspaceExpanded(norm);
+                          else onSelectWorkspace(ws);
+                        }}
+                        onDragStart={canDragWs ? (e) => handleItemDragStart('workspace', norm, e) : undefined}
+                        onDragOver={(e) => handleItemDragOver('workspace', norm, e)}
+                        onDragLeave={(e) => handleItemDragLeave('workspace', norm, e)}
+                        onDrop={(e) => handleItemDrop('workspace', norm, e)}
+                        onDragEnd={clearDragState}
+                      >
+                        <button
+                          type="button"
+                          className="ws-item-main"
+                          aria-busy={isPending || undefined}
+                          aria-current={isActive ? 'location' : undefined}
+                          aria-expanded={hasSessions ? isExpanded : undefined}
+                          onClick={() => {
+                            if (hasSessions) {
+                              toggleWorkspaceExpanded(norm);
+                            } else {
+                              onSelectWorkspace(ws);
+                            }
+                          }}
+                          title={shortHome(ws)}
+                        >
+                          <span className="ws-expand-chevron" aria-hidden="true">
+                            {isPending ? (
+                              <BrailleSpinner />
+                            ) : hasSessions ? (
+                              <ChevronIcon open={isExpanded} />
+                            ) : (
+                              <EmptyNodeIcon />
+                            )}
+                          </span>
+                          <span className="ws-item-name">{workspaceName(ws)}</span>
+                          {isPending && <span className="ws-item-pending">opening…</span>}
+                          {totalCount > 0 && <span className="ws-item-count tabular">{totalCount}</span>}
+                        </button>
+
+                        <span className="ws-item-tail">
+                          <button
+                            type="button"
+                            className="ws-item-action"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              expandWorkspace(norm);
+                              onNewSession(ws);
+                            }}
+                            title={`New session in ${workspaceName(ws)}`}
+                            aria-label={`New session in ${workspaceName(ws)}`}
+                          >
+                            <PlusIcon />
+                          </button>
+                          {workspaces.length > 1 && (
+                            <button
+                              type="button"
+                              className="ws-item-action ws-item-remove"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRemoveWorkspace(ws);
+                              }}
+                              title={`Unpin ${workspaceName(ws)} from sidebar`}
+                              aria-label={`Remove ${workspaceName(ws)}`}
+                            >
+                              <CloseIcon />
+                            </button>
+                          )}
+                        </span>
+                      </div>
+
+                      {hasSessions && (
+                        <FoldBody open={isExpanded} className="ws-fold" openMs={215} closeMs={160}>
+                          <div className="ws-sessions-wrap">
+                            <span className="ws-tree-rail" aria-hidden="true" />
+                            <div
+                              className="ws-sessions-list sidebar-workspace-sessions-list"
+                              data-workspace-path={ws}
+                            >
+                              {visibleSessions.map((session, idx) =>
+                                renderSessionRow(
+                                  session,
+                                  false,
+                                  norm,
+                                  allSessions.length > 1,
+                                  revealedFrom !== undefined && idx >= revealedFrom ? idx - revealedFrom : undefined,
+                                )
+                              )}
+                              {(remainingCount > 0 || canShowLess) && (
+                                <div className="ws-sessions-more-row">
+                                  {remainingCount > 0 && (
+                                    <button
+                                      type="button"
+                                      className="ws-show-more-btn"
+                                      onClick={() => showMoreSessions(norm)}
+                                    >
+                                      <MoreChevronIcon />
+                                      <span>Show more</span>
+                                      <span className="ws-show-more-count tabular">+{remainingCount}</span>
+                                    </button>
+                                  )}
+                                  {canShowLess && (
+                                    <button
+                                      type="button"
+                                      className="ws-show-less-btn"
+                                      onClick={() => showLessSessions(norm)}
+                                    >
+                                      <MoreChevronIcon up />
+                                      <span>Show less</span>
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </FoldBody>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+
+        {standaloneOpen && onResizeStandalone && onResetStandaloneHeight && (
+          <ResizeHandle
+            axis="y"
+            edge="standalone"
+            label="Resize standalone chats height"
+            getStartSize={getStandaloneHeight}
+            onResize={handleResizeStandalone}
+            onReset={onResetStandaloneHeight}
+            keyboardSign={-1}
+            onActiveChange={onResizingChange}
+          />
+        )}
+
+        {/* Standalone chats pane (isolated per-chat directories) */}
+        <div
+          ref={standalonePaneRef}
+          className="sidebar-pane sidebar-standalone-pane"
+          data-open={standaloneOpen}
+          data-empty={filteredStandaloneSessions.length === 0}
+          data-custom-height={standaloneOpen && standaloneHeight !== null ? 'true' : undefined}
+          style={
+            standaloneOpen && standaloneHeight !== null
+              ? { flex: `0 0 ${standaloneHeight}px`, minHeight: `${PANEL_LIMITS.standalone.min}px` }
+              : undefined
+          }
+          aria-label="Standalone chats"
+        >
+          <div className="sidebar-section-head sidebar-standalone-head">
+            <button
+              type="button"
+              className="sidebar-section-toggle"
+              onClick={() => setStandaloneOpen((v) => !v)}
+              aria-expanded={standaloneOpen}
+            >
+              <ChevronIcon open={standaloneOpen} className="section-chevron-svg" />
+              <span>standalone</span>
+              <span className="sidebar-section-count tabular">({standaloneSessions.length})</span>
+            </button>
+
+            <button
+              type="button"
+              className="sidebar-mini-action"
+              onClick={() => {
+                setStandaloneOpen(true);
+                onNewStandaloneSession();
+              }}
+              title="New isolated standalone chat"
+              aria-label="New standalone chat"
+            >
+              [+]
+            </button>
+          </div>
+
+          {standaloneOpen && (
+            <div className="sidebar-list sidebar-standalone-list">
+              {filteredStandaloneSessions.length === 0 ? (
+                <div className="sidebar-empty-hint">
+                  {trimmedQuery ? 'no matching standalone chats' : 'no standalone chats yet'}
+                </div>
+              ) : (
+                standaloneSessionRows
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="sidebar-foot">
+          <button
+            type="button"
+            className="sidebar-settings-btn"
+            onClick={onOpenSettings}
+            title="Open Antigravity Settings (⌘,)"
+          >
+            <span>settings</span>
+            <span className="sidebar-settings-hint">⌘,</span>
+          </button>
+        </div>
       </div>
     </aside>
   );

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('native path menus reveal and copy the exact file or workspace path', {
   skip: !process.env.AGY_TEST_ELECTRON,
@@ -12,7 +12,7 @@ test('native path menus reveal and copy the exact file or workspace path', {
   const workspaceName = 'Notes #1 (100%)';
   const workspacePath = '/Projects/' + workspaceName;
   const page = await openRenderer(t, {desktopAppDir, prepare: page => page.addInitScript(workspacePath => {
-    localStorage.setItem('agy.workspaces', JSON.stringify([workspacePath]));
+    localStorage.setItem('agy.workspaces', JSON.stringify([workspacePath, '/Second workspace']));
   }, workspacePath), onElectron: async instance => {
     app = instance;
     await app.evaluate(({ Menu, clipboard, shell }) => {
@@ -67,6 +67,7 @@ test('native path menus reveal and copy the exact file or workspace path', {
     window.replay = { B: [{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'[same target](<subdir/My Report.md>)'}}] };
     emit({type:'session_list',sessions:[{sessionId:'B',cwd:'/Second workspace',title:'Second chat'}]});
   });
+  await expandWorkspace(page, '/Second workspace');
   await page.getByText('Second chat',{exact:true}).click();
   await page.getByRole('link',{name:'same target'}).click({button:'right'});
   await waitMenu(3); await clickActions();

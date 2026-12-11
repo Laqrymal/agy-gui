@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('cold startup and pinned workspace restore negotiate Auto before replayed Default reaches the badge', async t => {
   const page = await openRenderer(t, { prepare: p => p.addInitScript(() => {
@@ -31,9 +31,11 @@ test('cold startup and pinned workspace restore negotiate Auto before replayed D
   await badge('auto').click();
   await badge('default').waitFor();
   await page.waitForFunction(() => messages.some(m => m.type === 'session_load' && m.sessionId === 'B'));
-  await page.locator('.ws-item-main').filter({ hasText: 'pinned' }).click();
+  await expandWorkspace(page, '/pinned');
+  await page.locator('.session-item').filter({ hasText: 'Saved pinned chat' }).click();
   await badge('auto').waitFor();
-  await page.locator('.ws-item-main').filter({ hasText: 'fixture' }).click();
+  await expandWorkspace(page, '/fixture');
+  await page.locator('.session-item').filter({ hasText: 'Saved launch chat' }).click();
   await badge('default').waitFor();
   assert.deepEqual(await page.evaluate(() => messages.filter(m => m.type === 'session_load')
     .map(m => [m.sessionId, m.useStartupMode])), [['A', true], ['B', true]]);
@@ -71,6 +73,7 @@ test('fresh, manually changed and resumed modes show the agent selection and its
   await check('default', 'rgb(74, 222, 128)');
   await status.click();
   await check('auto', 'rgb(232, 132, 76)');
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   await check('default', 'rgb(74, 222, 128)');
   assert.deepEqual(await page.evaluate(() => messages.filter(m => m.type === 'set_config').map(m => [m.sessionId,m.value])),
@@ -141,6 +144,7 @@ test('degraded session auto-recovers Auto mode and effort slider on revisit, cle
   assert.equal(await page.locator('.effort-slider').count(), 0);
 
   // Switch away to B while network recovers, then revisit cached A -> auto-recovery promotes A to Auto + restores effort slider + clears warning
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   await page.waitForFunction(() => messages.some(m => m.type === 'session_load' && m.sessionId === 'B'));
   await page.evaluate(() => { window.__networkOnline = true; });

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 const SEND_ANIMATIONS = [
   'dock-caret-kick',
@@ -65,6 +65,7 @@ test('local commands, history replay, and session switches never play the send a
       ],
     };
   });
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   await page.getByText('Old reply', { exact: true }).waitFor();
   assert.equal(await page.locator('.tui-user-turn[data-landing]').count(), 0);

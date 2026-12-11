@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('tool dots show reported outcomes for live calls, independent retries and replay', async t => {
   const page = await openRenderer(t);
@@ -34,6 +34,7 @@ test('tool dots show reported outcomes for live calls, independent retries and r
   await emit(lateResult);
   assert.equal((await labels())[2], 'Failed · exit code 2');
   await page.evaluate(updates => { window.replay = { B: updates }; }, [pending, ...events]);
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   await page.waitForFunction(() => messages.some(m => m.type === 'remember_session' && m.sessionId === 'B'));
   assert.deepEqual(await labels(), [...expected, 'Outcome not reported']);

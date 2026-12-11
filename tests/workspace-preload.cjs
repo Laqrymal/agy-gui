@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('a workspace click before history arrives cannot misroute a prompt or override a later click', async t => {
   const page = await openRenderer(t, { prepare: p => p.addInitScript(() => {
@@ -71,8 +71,9 @@ test('preload restores one saved chat per pin, serially, without selecting it or
   assert.deepEqual(await requests(), [['session_new', '/fixture'], ['session_load', 'beta-chosen']]);
   assert.match(await page.locator('.topbar-cwd').getAttribute('title'), /\/fixture /);
   assert.equal(await page.locator('.dock-inline-actions [role=status]').count(), 0);
-  await workspace('beta').click();
-  await workspace('beta').click();
+  await expandWorkspace(page, '/beta');
+  await page.locator('.session-item').filter({ hasText: 'beta-chosen' }).click();
+  await page.locator('.session-item').filter({ hasText: 'beta-chosen' }).click();
   assert.deepEqual(await requests(), [['session_new', '/fixture'], ['session_load', 'beta-chosen']]);
   await page.evaluate(() => finishLoad());
   await page.getByText('Transcript for beta-chosen', { exact: true }).waitFor();
@@ -83,7 +84,8 @@ test('preload restores one saved chat per pin, serially, without selecting it or
   assert.equal(await page.getByText('Unavailable fixture', { exact: true }).count(), 0);
   await page.getByText('Transcript for beta-chosen', { exact: true }).waitFor();
   assert.ok(!await page.evaluate(() => messages.some(m => m.type === 'remember_session' && m.sessionId === 'gamma-recent')));
-  await workspace('gamma').click();
+  await expandWorkspace(page, '/gamma');
+  await page.locator('.session-item').filter({ hasText: 'gamma-recent' }).click();
   await page.getByText('Transcript for gamma-recent', { exact: true }).waitFor();
   assert.equal(await input.inputValue(), 'Do not send this draft');
   assert.deepEqual(await requests(), [

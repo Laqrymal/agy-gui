@@ -162,7 +162,11 @@ export const InputDock: React.FC<InputDockProps> = ({
   const modelMenuRef = useRef<HTMLDivElement | null>(null);
   const modelTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [sendPulseKey, setSendPulseKey] = useState(0);
-  const [launch, setLaunch] = useState<{ key: number; text: string } | null>(null);
+  const [launch, setLaunch] = useState<{
+    key: number;
+    text: string;
+    commands: SlashCommandItem[];
+  } | null>(null);
   const [killingAttachments, setKillingAttachments] = useState<Set<string>>(() => new Set());
   const [killingQueued, setKillingQueued] = useState<Set<string>>(() => new Set());
   const [killingCommands, setKillingCommands] = useState<Set<string>>(() => new Set());
@@ -281,22 +285,27 @@ export const InputDock: React.FC<InputDockProps> = ({
 
   const triggerSubmit = () => {
     if (blockedSubmitStatus) return;
-    const cmdPrefix = selectedCommands.map((c) => `/${c.name}`).join(' ');
+    const launchedCommands = selectedCommands.map((c) => ({ ...c, kind: classifySlashCommand(c) }));
     const firstLine = value.trim().split('\n').find((line) => line.trim())?.trim() ?? '';
-    const combinedFirstLine = [cmdPrefix, firstLine].filter(Boolean).join(' ');
     const summary =
-      combinedFirstLine ||
-      (quotes.length > 0
-        ? `❝ ${quotes.length} ${quotes.length === 1 ? 'quote' : 'quotes'}`
-        : attachments.length > 0
-          ? `@ ${attachments.length} ${attachments.length === 1 ? 'attachment' : 'attachments'}`
-          : '');
+      firstLine ||
+      (launchedCommands.length > 0
+        ? ''
+        : quotes.length > 0
+          ? `❝ ${quotes.length} ${quotes.length === 1 ? 'quote' : 'quotes'}`
+          : attachments.length > 0
+            ? `@ ${attachments.length} ${attachments.length === 1 ? 'attachment' : 'attachments'}`
+            : '');
     if (onSubmit() !== true) return;
     savedDraftRef.current = '';
     setHistoryCursor(-1);
     const key = sendPulseKey + 1;
     setSendPulseKey(key);
-    setLaunch({ key, text: summary.length > 160 ? `${summary.slice(0, 160)}…` : summary });
+    setLaunch({
+      key,
+      text: summary.length > 160 ? `${summary.slice(0, 160)}…` : summary,
+      commands: launchedCommands,
+    });
   };
 
   useEffect(() => {
@@ -710,12 +719,17 @@ export const InputDock: React.FC<InputDockProps> = ({
           </div>
           <div className="dock-queue-list">
             {queuedPrompts.map((item, idx) => {
-              const firstLine = item.text.trim().split('\n').find((l) => l.trim())?.trim() || '';
+              const { extracted: queuedCommands, remainder: queuedRemainder } =
+                extractLeadingSlashCommands(item.text, commands, { allowEndOfText: true });
+              const firstLine =
+                queuedRemainder.trim().split('\n').find((l) => l.trim())?.trim() || '';
               const preview =
                 firstLine ||
-                (item.attachments.length > 0
-                  ? `@ ${item.attachments.length} ${item.attachments.length === 1 ? 'attachment' : 'attachments'}`
-                  : '(empty)');
+                (queuedCommands.length > 0
+                  ? ''
+                  : item.attachments.length > 0
+                    ? `@ ${item.attachments.length} ${item.attachments.length === 1 ? 'attachment' : 'attachments'}`
+                    : '(empty)');
               return (
                 <div
                   key={item.id}
@@ -724,8 +738,28 @@ export const InputDock: React.FC<InputDockProps> = ({
                   data-killing={killingQueued.has(item.id) || undefined}
                 >
                   <span className="dock-queue-idx tabular">[{idx + 1}]</span>
-                  <span className="dock-queue-text">{preview}</span>
-                  {item.attachments.length > 0 && firstLine && (
+                  {queuedCommands.length > 0 && (
+                    <span className="dock-queue-cmds">
+                      {queuedCommands.map((cmd, cIdx) => {
+                        const kind = classifySlashCommand(cmd);
+                        const badge = slashCommandBadgeMeta(kind);
+                        return (
+                          <span
+                            key={`${cmd.name}-${cIdx}`}
+                            className="queue-cmd-chip"
+                            data-kind={kind}
+                            title={cmd.description ? `/${cmd.name} — ${cmd.description}` : `/${cmd.name}`}
+                          >
+                            <span className="queue-cmd-glyph" aria-hidden="true">{badge.glyph}</span>
+                            <span>/{cmd.name}</span>
+                          </span>
+                        );
+                      })}
+                    </span>
+                  )}
+                  {preview && <span className="dock-queue-text">{preview}</span>}
+                  {!preview && <span className="dock-queue-text" />}
+                  {item.attachments.length > 0 && (firstLine || queuedCommands.length > 0) && (
                     <span className="dock-queue-att tabular">@{item.attachments.length}</span>
                   )}
                   <span className="dock-queue-actions">
@@ -867,9 +901,19 @@ export const InputDock: React.FC<InputDockProps> = ({
           )}
 
           <div className="dock-input-field" data-composing={composing}>
-            {launch?.text && (
+            {launch && (launch.text || launch.commands.length > 0) && (
               <span key={`ghost-${launch.key}`} className="dock-launch-ghost" aria-hidden="true">
-                {launch.text}
+                {launch.commands.map((cmd, idx) => {
+                  const kind = classifySlashCommand(cmd);
+                  const badge = slashCommandBadgeMeta(kind);
+                  return (
+                    <span key={`${cmd.name}-${idx}`} className="queue-cmd-chip ghost-cmd-chip" data-kind={kind}>
+                      <span className="queue-cmd-glyph">{badge.glyph}</span>
+                      <span>/{cmd.name}</span>
+                    </span>
+                  );
+                })}
+                {launch.text && <span>{launch.text}</span>}
               </span>
             )}
             <textarea
@@ -889,8 +933,10 @@ export const InputDock: React.FC<InputDockProps> = ({
               placeholder={
                 selectedCommands.length > 0
                   ? isStreaming
-                    ? `Add note for /${selectedCommands[selectedCommands.length - 1].name}… (Backspace removes · Enter ${queuedPolicy === 'send-immediately' ? 'steers' : 'queues'})`
-                    : `Add instructions for /${selectedCommands[selectedCommands.length - 1].name}… (Backspace removes · Enter sends)`
+                    ? queuedPolicy === 'send-immediately'
+                      ? 'Add note… (Enter steers)'
+                      : 'Add note… (Enter queues)'
+                    : 'Add instructions… (Enter sends)'
                   : isStreaming
                     ? queuedPolicy === 'send-immediately'
                       ? '  Steer turn… (Enter send · ⌥M queue · Esc stop)'

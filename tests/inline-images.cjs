@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 // An SVG fixture with known dimensions makes the image layout check deterministic.
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="1200" height="600" fill="orange"/></svg>';
@@ -22,6 +22,9 @@ test('images render in place in replies, tool results and restored prompts', asy
   t.after(() => server.stop());
   const requests = [];
   const page = await openRenderer(t, { prepare: async p => {
+    await p.addInitScript((ws) => {
+      localStorage.setItem('agy.workspaces', JSON.stringify([ws]));
+    }, cwd);
     await p.route('**/api/workspace/image?**', route => {
       const url = new URL(route.request().url());
       const query = url.searchParams;
@@ -46,6 +49,7 @@ test('images render in place in replies, tool results and restored prompts', asy
         content: [{ type: 'content', content: image }, { type: 'text', text: 'Plot diagnostics' }] },
     ] };
   }, { image: block, cwd, other });
+  await expandWorkspace(page, cwd);
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   const promptImage = page.locator('.tui-user-turn img');
   await promptImage.waitFor({ timeout: 2000 });

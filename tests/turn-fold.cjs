@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('turn activity stays visible while streaming and auto-folds once the response finishes', async (t) => {
   const page = await openRenderer(t);
@@ -83,6 +83,7 @@ test('turn activity stays visible while streaming and auto-folds once the respon
       ],
     };
   });
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   const histFold = page.locator('.tui-turn-process').first();
   await histFold.locator('.turn-process-toggle[aria-expanded=false]').waitFor();
@@ -115,6 +116,7 @@ test('chat folds run opening and closing motion phases cleanly and settle idle w
       ],
     };
   });
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   const fold = page.locator('.tui-turn-process').first();
   const body = fold.locator('> .tty-fold');

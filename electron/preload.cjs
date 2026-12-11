@@ -32,7 +32,7 @@ document.addEventListener('contextmenu', event => {
     ipcRenderer.send('agy:image-menu', img.currentSrc, img.alt);
     return;
   }
-  const row = event.target.closest('.sidebar-ws-list > .ws-item[data-workspace-path]');
+  const row = event.target.closest('.sidebar-ws-list .ws-item[data-workspace-path]');
   if (row) {
     event.preventDefault();
     ipcRenderer.send('agy:workspace-menu', row.dataset.workspacePath);

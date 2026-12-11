@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('sidebar delete button confirms inline, deletes inactive or active sessions, and falls back cleanly', async (t) => {
   const page = await openRenderer(t, {
@@ -35,6 +35,7 @@ test('sidebar delete button confirms inline, deletes inactive or active sessions
   await page.waitForFunction(() => window.messages.some((m) => m.type === 'session_new'));
 
   // 1. Hover Conversation B, click × -> shows inline del? / no confirmation without deleting yet
+  await expandWorkspace(page, '/fixture');
   const rowB = page.locator('.session-item').filter({ hasText: 'Conversation B' });
   await rowB.hover();
   await rowB.getByRole('button', { name: 'Delete Conversation B' }).click();
@@ -95,6 +96,7 @@ test('a stale session_list response after deletion cannot resurrect a deleted se
   });
 
   await page.waitForFunction(() => window.messages.some((m) => m.type === 'session_new'));
+  await expandWorkspace(page, '/fixture');
   const rowB = page.locator('.session-item').filter({ hasText: 'Conversation B' });
   await rowB.hover();
   await rowB.getByRole('button', { name: 'Delete Conversation B' }).click();

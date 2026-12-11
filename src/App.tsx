@@ -15,7 +15,7 @@ import { InspectorDrawer } from './components/InspectorDrawer';
 import { LoginScreen } from './components/LoginScreen';
 import { ResizeHandle } from './components/ResizeHandle';
 import { SettingsModal, type SettingsSection } from './components/SettingsModal';
-import { Sidebar, type SessionScope } from './components/Sidebar';
+import { Sidebar } from './components/Sidebar';
 import { isSwarmActive, SwarmBoardModal, SwarmStatusStrip } from './components/SwarmBoard';
 import { TopBar } from './components/TopBar';
 import { PlanTracker } from './components/PlanTracker';
@@ -167,7 +167,6 @@ export const App: React.FC = () => {
   const themeRef = useRef(theme);
   themeRef.current = theme;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [sessionScope, setSessionScope] = useState<SessionScope>('all');
   const [hideLaunchFolder, setHideLaunchFolder] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 1160 ? 'scope' : null
@@ -498,7 +497,6 @@ export const App: React.FC = () => {
 
   const { selectWorkspace } = acp;
   const handleSelectWorkspace = useCallback((cwd: string) => {
-    setSessionScope('workspace');
     selectWorkspace(cwd);
   }, [selectWorkspace]);
 
@@ -967,10 +965,12 @@ export const App: React.FC = () => {
       if (!acpWsConnected || acpSwitchingSession || !acpIsReady || !acpSessionId) return false;
       const isOverride = overrideText !== undefined || overrideAttachments !== undefined;
       const commandPrefix = isOverride ? '' : selectedCommands.map((c) => `/${c.name}`).join(' ');
-      const rawText = isOverride
-        ? (overrideText ?? '').trim()
-        : [commandPrefix, inputValue.trim()].filter(Boolean).join(' ');
-      const text = isOverride ? rawText : formatPromptWithQuotes(quotes, rawText);
+      const bodyText = isOverride ? (overrideText ?? '').trim() : inputValue.trim();
+      const text = isOverride
+        ? bodyText
+        : quotes.length > 0
+          ? [commandPrefix, formatPromptWithQuotes(quotes, bodyText)].filter(Boolean).join('\n\n')
+          : [commandPrefix, bodyText].filter(Boolean).join(' ');
       const sendAtts = isOverride ? (overrideAttachments ?? []) : attachments;
       if (!text && sendAtts.length === 0) return false;
 
@@ -1020,7 +1020,7 @@ export const App: React.FC = () => {
 
   const acpCommands = acp.commands;
   const handleEditPrompt = useCallback((text: string, atts?: AttachmentItem[]) => {
-    const { extracted, remainder } = extractLeadingSlashCommands(text, acpCommands);
+    const { extracted, remainder } = extractLeadingSlashCommands(text, acpCommands, { allowEndOfText: true });
     setSelectedCommands(extracted);
     setInputValue(remainder);
     setAttachments(atts ? [...atts] : []);
@@ -1323,8 +1323,6 @@ export const App: React.FC = () => {
           activeCwd={acp.cwd}
           pendingCwd={acp.pendingCwd}
           standaloneRoot={acp.standaloneRoot}
-          sessionScope={sessionScope}
-          onSessionScopeChange={setSessionScope}
           workspaces={displayedWorkspaces}
           onNewSession={acp.createNewSession}
           onNewStandaloneSession={acp.createStandaloneSession}
@@ -1339,10 +1337,7 @@ export const App: React.FC = () => {
           onRemoveWorkspace={handleRemoveWorkspace}
           onOpenSettings={() => openSettingsTo('general')}
           width={panelLayout.sidebarWidth}
-          workspacesHeight={panelLayout.workspacesHeight}
           standaloneHeight={panelLayout.standaloneHeight}
-          onResizeWorkspaces={(h) => setPanelValue('workspacesHeight', h)}
-          onResetWorkspacesHeight={() => resetPanelValue('workspacesHeight')}
           onResizeStandalone={(h) => setPanelValue('standaloneHeight', h)}
           onResetStandaloneHeight={() => resetPanelValue('standaloneHeight')}
           onResizingChange={setResizingAxis}
@@ -1395,6 +1390,7 @@ export const App: React.FC = () => {
             cwd={acp.cwd}
             isStandalone={acp.isStandaloneSession}
             configOptions={acp.configOptions}
+            commands={acp.commands}
             onRespondPermission={acp.respondPermission}
             onPreviewImage={previewChatImage}
             onPickFolder={handlePickFolder}

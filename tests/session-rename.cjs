@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 test('sidebar rename button renames any session inline, syncs via WS, and survives ACP title updates', async (t) => {
   const page = await openRenderer(t, {
@@ -20,6 +20,7 @@ test('sidebar rename button renames any session inline, syncs via WS, and surviv
   await page.waitForFunction(() => window.messages.some((m) => m.type === 'session_new'));
 
   // Rename an inactive session (Conversation B) without switching active session away from A
+  await expandWorkspace(page, '/fixture');
   const rowB = page.locator('.session-item').filter({ hasText: 'Conversation B' });
   await rowB.hover();
   const renameBtnB = rowB.getByRole('button', { name: 'Rename Conversation B' });

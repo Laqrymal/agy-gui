@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { openRenderer } = require('./renderer-fixture.cjs');
+const { openRenderer, expandWorkspace } = require('./renderer-fixture.cjs');
 
 const settle = page => page.evaluate(() => new Promise(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -15,6 +15,7 @@ async function openChat(page, lastReply) {
         'A derivation with $x^2+y^2$ and a result.\n\n' + 'An earlier paragraph.\n\n'.repeat(5) } },
     ]).flat() };
   }, lastReply);
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   await page.locator('.tui-user-turn').filter({ hasText: 'Question 43' }).waitFor();
   const port = page.locator('.transcript-scroll');
@@ -148,7 +149,9 @@ test('a restored prompt jump stays paused and yields immediately to a new scroll
   const y = () => row.evaluate(el => el.getBoundingClientRect().top - el.closest('.transcript-scroll').getBoundingClientRect().top);
   await settle(page);
   const before = await y();
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation A' }).click();
+  await expandWorkspace(page, '/fixture');
   await page.locator('.session-item').filter({ hasText: 'Conversation B' }).click();
   await settle(page);
   assert.ok(Math.abs(await y() - before) < 3);

@@ -81,4 +81,19 @@ async function openRenderer(t, { reducedMotion = 'reduce', rendererDir, prepare,
   return page;
 }
 
-module.exports = { openRenderer };
+async function expandWorkspace(page, cwd = '/fixture') {
+  const group = page.locator(`.ws-group[data-workspace-path="${cwd}"]`);
+  await group.waitFor({ state: 'visible' });
+  await page.waitForFunction(
+    (path) => {
+      const el = document.querySelector(`.ws-group[data-workspace-path="${path}"] .ws-item-main`);
+      return Boolean(el && el.hasAttribute('aria-expanded'));
+    },
+    cwd,
+  );
+  if ((await group.getAttribute('data-expanded')) !== 'true') {
+    await group.locator('.ws-item-main').click();
+  }
+}
+
+module.exports = { openRenderer, expandWorkspace };

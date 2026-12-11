@@ -7,6 +7,11 @@ import { trackOffscreen } from './transcriptVisibility';
 import { HistoryContent } from './HistoryContent';
 import { ChatImage, InsideImageLink } from './ChatImage';
 import { imageFile, markdownFilePath } from '../data/chatImages';
+import {
+  classifySlashCommand,
+  extractLeadingSlashCommands,
+  slashCommandBadgeMeta,
+} from '../data/commands';
 import { splitUserPromptQuotes } from '../data/quotes';
 import { splitMarkdown, type MarkdownChunks } from './markdownChunks';
 import rehypeHighlight from 'rehype-highlight';
@@ -15,7 +20,7 @@ import {
   pickVerbForId,
   type ThinkingVerb,
 } from '../data/thinkingVerbs';
-import type { AttachmentItem, TurnUsage } from '../types/acp';
+import type { AttachmentItem, SlashCommandItem, TurnUsage } from '../types/acp';
 
 function normalizeMathDelimiters(md: string): string {
   const segments = md.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
@@ -47,6 +52,7 @@ interface UserMessageProps {
   deferHistory?: boolean;
   text: string;
   attachments?: AttachmentItem[];
+  commands?: SlashCommandItem[];
   timestamp: number;
   isStreaming?: boolean;
   /** True for one short window right after the user sends this prompt. */
@@ -198,12 +204,18 @@ export const UserMessageBlock = React.memo(({
   deferHistory = false,
   text,
   attachments,
+  commands = [],
   timestamp,
   isStreaming = false,
   landing = false,
   onEditPrompt,
   onResendPrompt,
 }: UserMessageProps) => {
+  const { extracted: promptCommands, remainder: bodyText } = useMemo(
+    () => extractLeadingSlashCommands(text, commands, { allowEndOfText: true }),
+    [text, commands],
+  );
+
   return (
     <div
       className="tui-user-turn tty-entry"
@@ -230,7 +242,38 @@ export const UserMessageBlock = React.memo(({
           </div>
         )}
         <div className="tui-user-head-line">
-          {text && <HistoryContent defer={deferHistory && /[$\\]/.test(text)} source={text}><UserPromptText text={text} /></HistoryContent>}
+          {promptCommands.length > 0 ? (
+            <div className="tui-user-content">
+              <div className="user-command-pills" role="list" aria-label="Prompt commands and skills">
+                {promptCommands.map((cmd, idx) => {
+                  const kind = classifySlashCommand(cmd);
+                  const badge = slashCommandBadgeMeta(kind);
+                  return (
+                    <span
+                      key={`${cmd.name}-${idx}`}
+                      role="listitem"
+                      className="user-cmd-chip"
+                      data-kind={kind}
+                      title={cmd.description ? `/${cmd.name} — ${cmd.description}` : `/${cmd.name}`}
+                    >
+                      <span className="dock-cmd-tag" aria-hidden="true">
+                        <span className="dock-cmd-glyph">{badge.glyph}</span>
+                        <span>{badge.label}</span>
+                      </span>
+                      <span className="dock-cmd-name">/{cmd.name}</span>
+                    </span>
+                  );
+                })}
+              </div>
+              {bodyText && (
+                <HistoryContent defer={deferHistory && /[$\\]/.test(bodyText)} source={bodyText}>
+                  <UserPromptText text={bodyText} />
+                </HistoryContent>
+              )}
+            </div>
+          ) : (
+            text && <HistoryContent defer={deferHistory && /[$\\]/.test(text)} source={text}><UserPromptText text={text} /></HistoryContent>
+          )}
           <span className="user-turn-meta">
             {(onEditPrompt || onResendPrompt) && (
               <span className="user-turn-actions">

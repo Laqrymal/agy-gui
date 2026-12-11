@@ -23,17 +23,17 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 ## Features
 
 - **Workspaces & Isolated Standalone Chats**
-  - Pin multiple project workspaces in the sidebar, switch instantly with a CLI loading canvas, and filter sessions by `this` workspace or `all`.
+  - Pin multiple project workspaces in a collapsible sidebar tree (folded by default; click anywhere on a workspace strip to expand/fold with smooth aperture motion), showing 5 sessions at a time with **Show more** / **Show less** pagination.
   - Start **standalone chats** in a dedicated sidebar section — each standalone chat runs in its own isolated hidden directory (`~/.gemini/antigravity-cli/standalone/<id>/`) so files never leak between conversations, and deleting a standalone chat removes its sandbox directory cleanly.
-  - **Drag-and-drop reordering** for workspaces, workspace sessions, and standalone chats (persisted locally).
-  - **Draggable panel boundaries**: resize the left sidebar width, right Observatory/inspector width, `workspaces` and `standalone` section heights, and prompt composer height by dragging any divider (persisted locally; double-click any divider to reset).
+  - **Drag-and-drop reordering** for workspaces, nested workspace sessions, and standalone chats (persisted locally).
+  - **Draggable panel boundaries**: resize the left sidebar width, right Observatory/inspector width, `standalone` section height, and prompt composer height by dragging any divider (persisted locally; double-click any divider to reset).
   - **Inline session management**: rename (`✎`), 2-step delete (`× → del?`), fork (`/fork`), running/unread indicators, and background workspace preloading.
 - **Live Swarm Status Board**
   - Real-time watcher for active `/swarm` sessions (`swarm.json`, `members.json`, `plan.json`, `board.jsonl`), pushing live worker states and posts over WebSocket.
   - Persistent compact status strip docked above the composer while workers are active (auto-hides once all workers are terminated), side-by-side Swarm inspector panel, and full-screen 3-pane board (`Option+S` or `/swarm board`) with member filtering, auto-follow (`f`), and full Markdown/KaTeX post reader.
 - **Animated Skill & Command Pills**
   - Type `/` anywhere in a message (at the start or mid-sentence after whitespace) to browse every installed skill, workflow command, and local TUI command in a scrollable, color-coded picker.
-  - Selected items render as animated color-coded pills directly inside the send box — **`✦ SKILL`** (violet), **`◈ CMD`** (orange), and **`▪ TUI`** (green) — with CRT ignition/collapse animations when adding or removing via `×` or `Backspace`.
+  - Selected items render as animated color-coded pills in the send box — **`✦ SKILL`** (violet), **`◈ CMD`** (orange), and **`▪ TUI`** (green) — with CRT ignition/collapse animations, and stay rendered as color-coded pills inside sent transcript messages and queued follow-ups.
 - **CLI-Compatible Mid-Turn Queueing & Steering**
   - Send follow-up messages while the agent is streaming — queue for the next turn or steer immediately, toggled live with `Option+M` (synced with `~/.gemini/antigravity-cli/settings.json`).
   - Press `ArrowUp` on an empty prompt to pop and edit the last queued message.
