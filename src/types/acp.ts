@@ -51,6 +51,26 @@ export interface PendingSessionInfo {
 export interface UsageInfo {
   used: number;
   size: number;
+  /** True while a /compact checkpoint turn is actively running */
+  compacting?: boolean;
+  /** True after /compact finishes until the next turn reports real post-compaction usage */
+  compacted?: boolean;
+  /** Last known token usage right before compaction, for tooltips and delta display */
+  previousUsed?: number;
+  previousSize?: number;
+}
+
+export interface CompactEntryData {
+  status: 'running' | 'completed' | 'cancelled' | 'error';
+  startedAt: number;
+  completedAt?: number;
+  beforeUsed?: number;
+  beforeSize?: number;
+  afterUsed?: number;
+  afterSize?: number;
+  summaryTokens?: number;
+  detail?: string;
+  replayed?: boolean;
 }
 
 export interface TurnUsage {
@@ -203,6 +223,11 @@ export type TranscriptEntry =
       promptId?: string;
       cwd: string;
       diff: TurnGitDiff;
+    }
+  | {
+      id: string;
+      kind: 'compact';
+      compact: CompactEntryData;
     }
   | {
       id: string;

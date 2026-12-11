@@ -8,7 +8,9 @@ import {
   preferredWorkspaceChats,
 } from '../data/workspaces';
 import {
+  annotateReplayedCompactions,
   applyUpdate,
+  beginPromptTurn,
   conversation,
   finishStreamingEntries,
   finishTurn,
@@ -983,7 +985,7 @@ export function useAcpClient(
               ],
             };
           }
-          if (req.action === 'session_load') next = finishTurn(next);
+          if (req.action === 'session_load') next = annotateReplayedCompactions(finishTurn(next));
           publish(next, select);
           if (modeWarningId) {
             scheduleAutoRecovery(id, modeWarningId);
@@ -1139,7 +1141,10 @@ export function useAcpClient(
             clearCancelTimer(current.id);
             if (msg.action === 'prompt') {
               deleteSteeringSession(current.id);
-              next = finishTurn(current, { stopReason: 'error' });
+              next = finishTurn(current, {
+                stopReason: 'error',
+                errorMessage: String(msg.message || 'ACP request error'),
+              });
               if (visible.current.id !== current.id) {
                 markSessionUnread(current.id);
               }
@@ -1150,9 +1155,18 @@ export function useAcpClient(
           publish(notice(next, String(msg.message || 'ACP request error')));
         } else if (current.turn !== null && current.turn === reqId) {
           if (msg.type === 'turn_started') {
-            const verb = pickThinkingVerb(current.verb.active);
             const now = Date.now();
-            publish({ ...current, verb, activity: verb.active + '…', startedAt: now, updatedAt: now });
+            if (current.usage.compacting) {
+              publish({
+                ...current,
+                activity: 'Compacting context…',
+                startedAt: current.startedAt ?? now,
+                updatedAt: now,
+              });
+            } else {
+              const verb = pickThinkingVerb(current.verb.active);
+              publish({ ...current, verb, activity: verb.active + '…', startedAt: now, updatedAt: now });
+            }
           } else if (msg.type === 'turn_finished') {
             clearCancelTimer(current.id);
             let finished = finishTurn(current, res as { stopReason?: string; usage?: TurnUsage });
@@ -1319,10 +1333,7 @@ export function useAcpClient(
       return false;
     }
     const now = Date.now();
-    publish({
-      ...target, plan: [], turn: reqId, cancelling: false, startedAt: now, updatedAt: now, entries: [...target.entries,
-      { id: uid('u'), kind: 'user', text, attachments, timestamp: now }]
-    });
+    publish(beginPromptTurn(target, reqId, text, attachments, now));
     return true;
   }, [acpReady, publish, sendWs]);
   sendPromptToSessionRef.current = sendPromptToSession;

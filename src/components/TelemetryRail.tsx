@@ -100,6 +100,17 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
   );
 
   const ctxPct = usage.size > 0 ? Math.min(100, (usage.used / usage.size) * 100) : 0;
+  const isCompacting = Boolean(usage.compacting);
+  const isCompacted = !isCompacting && Boolean(usage.compacted);
+  const prevCtxPct =
+    usage.previousUsed && (usage.previousSize || usage.size) > 0
+      ? Math.min(100, (usage.previousUsed / (usage.previousSize || usage.size)) * 100)
+      : null;
+  const ctxTitle = isCompacting
+    ? 'Compacting conversation context into a checkpoint…'
+    : isCompacted
+      ? `Context compacted${prevCtxPct !== null ? ` (was ${prevCtxPct.toFixed(1)}% · ${usage.previousUsed?.toLocaleString()} tok)` : ''}. Exact usage updates on your next message.`
+      : `Context window: ${usage.used.toLocaleString()} / ${usage.size.toLocaleString()} tokens (${ctxPct.toFixed(1)}%)`;
   const geminiGroup = quotaData?.groups?.find((g) => g.name.toLowerCase().includes('gemini'));
   const bucket5h = geminiGroup?.buckets?.find((b) => b.window === '5h');
   const bucketWk = geminiGroup?.buckets?.find((b) => b.window === 'weekly');
@@ -116,13 +127,32 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
         <button
           type="button"
           className="mini-meter-line"
+          data-meter="ctx"
+          data-compacting={isCompacting ? 'true' : undefined}
+          data-compacted={isCompacted ? 'true' : undefined}
+          title={ctxTitle}
           onClick={() => onJumpTab('context')}
         >
           <span className="mini-meter-k">ctx</span>
-          <span className="mini-meter-bar" style={{ color: 'var(--ansi-cyan)' }}>
-            [{renderAsciiBar(ctxPct, 16)}]
+          <span
+            className="mini-meter-bar"
+            style={{
+              color: isCompacted
+                ? 'var(--ansi-green)'
+                : 'var(--ansi-cyan)',
+            }}
+          >
+            [
+            {isCompacting
+              ? '≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈'
+              : isCompacted
+                ? '················'
+                : renderAsciiBar(ctxPct, 16)}
+            ]
           </span>
-          <span className="mini-meter-v">{ctxPct.toFixed(1)}%</span>
+          <span className="mini-meter-v">
+            {isCompacting ? 'cmp…' : isCompacted ? 'ready' : `${ctxPct.toFixed(1)}%`}
+          </span>
         </button>
 
         {(pct5h !== null || showQuotaPlaceholders) && (

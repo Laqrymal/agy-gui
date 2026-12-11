@@ -2,6 +2,7 @@ import { DEFAULT_ACP_COMMANDS, DEFAULT_CONFIG_OPTIONS, classifySlashCommand } fr
 import { pickThinkingVerb, type ThinkingVerb } from '../data/thinkingVerbs';
 import { embeddedImage } from '../data/chatImages';
 import type {
+  AttachmentItem,
   ConfigOption,
   PlanEntry,
   SlashCommandItem,
@@ -153,7 +154,138 @@ export function finishStreamingEntries(entries: TranscriptEntry[]): TranscriptEn
   );
 }
 
-export function finishTurn(view: Conversation, result: { stopReason?: string; usage?: TurnUsage } = {}): Conversation {
+export function isCompactPrompt(text: string): boolean {
+  return /^\/compact(?:\s|$)/i.test(text.trim());
+}
+
+export function beginPromptTurn(
+  view: Conversation,
+  reqId: number,
+  text: string,
+  attachments?: AttachmentItem[],
+  now = Date.now(),
+): Conversation {
+  const userEntry: TranscriptEntry = {
+    id: uid('u'),
+    kind: 'user',
+    text,
+    attachments,
+    timestamp: now,
+  };
+  if (isCompactPrompt(text)) {
+    const beforeUsed = view.usage.compacted
+      ? view.usage.previousUsed
+      : view.usage.used > 0
+        ? view.usage.used
+        : undefined;
+    const beforeSize = view.usage.size || view.usage.previousSize || 1_048_576;
+    const compactEntry: TranscriptEntry = {
+      id: uid('cmp'),
+      kind: 'compact',
+      compact: {
+        status: 'running',
+        startedAt: now,
+        beforeUsed,
+        beforeSize,
+      },
+    };
+    return {
+      ...view,
+      plan: [],
+      turn: reqId,
+      cancelling: false,
+      startedAt: now,
+      updatedAt: now,
+      activity: 'Compacting context…',
+      usage: {
+        used: view.usage.used,
+        size: beforeSize,
+        compacting: true,
+        compacted: false,
+        previousUsed: beforeUsed,
+        previousSize: beforeSize,
+      },
+      entries: [...view.entries, userEntry, compactEntry],
+    };
+  }
+  return {
+    ...view,
+    plan: [],
+    turn: reqId,
+    cancelling: false,
+    startedAt: now,
+    updatedAt: now,
+    entries: [...view.entries, userEntry],
+  };
+}
+
+export function annotateReplayedCompactions(view: Conversation): Conversation {
+  const entries = view.entries;
+  if (entries.length === 0) return view;
+  const out: TranscriptEntry[] = [];
+  let changed = false;
+  let lastTurnWasCompact = false;
+  let lastCompactIdx = -1;
+
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    out.push(entry);
+    if (entry.kind !== 'user' || !isCompactPrompt(entry.text)) continue;
+
+    let turnEnd = i + 1;
+    let hasOutcome = false;
+    while (turnEnd < entries.length && entries[turnEnd].kind !== 'user') {
+      const k = entries[turnEnd].kind;
+      if (k === 'compact' || k === 'assistant' || k === 'tool') {
+        hasOutcome = true;
+      }
+      turnEnd++;
+    }
+    const isLastTurn = turnEnd === entries.length;
+    if (!hasOutcome) {
+      const prevUsed = isLastTurn && view.usage.used > 0 ? view.usage.used : undefined;
+      const prevSize = view.usage.size || 1_048_576;
+      out.push({
+        id: uid('cmp'),
+        kind: 'compact',
+        compact: {
+          status: 'completed',
+          startedAt: entry.timestamp,
+          completedAt: entry.timestamp,
+          beforeUsed: prevUsed,
+          beforeSize: prevUsed ? prevSize : undefined,
+          replayed: true,
+        },
+      });
+      lastCompactIdx = out.length - 1;
+      changed = true;
+      if (isLastTurn) {
+        lastTurnWasCompact = true;
+      }
+    }
+  }
+
+  if (!changed) return view;
+  let nextUsage = view.usage;
+  if (lastTurnWasCompact && lastCompactIdx >= 0) {
+    const prevUsed = view.usage.used > 0 ? view.usage.used : view.usage.previousUsed;
+    const prevSize = view.usage.size || view.usage.previousSize || 1_048_576;
+    nextUsage = {
+      used: 0,
+      size: prevSize,
+      compacting: false,
+      compacted: true,
+      previousUsed: prevUsed,
+      previousSize: prevSize,
+    };
+  }
+  return { ...view, entries: out, usage: nextUsage };
+}
+
+export function finishTurn(
+  view: Conversation,
+  result: { stopReason?: string; usage?: TurnUsage; errorMessage?: string } = {},
+): Conversation {
   const now = Date.now();
   const baseEntries = finishThinking(view.entries);
   let lastUserIdx = -1;
@@ -170,9 +302,89 @@ export function finishTurn(view: Conversation, result: { stopReason?: string; us
       break;
     }
   }
+  let runningCompactEntry: Extract<TranscriptEntry, { kind: 'compact' }> | undefined;
+  for (let i = baseEntries.length - 1; i >= 0; i--) {
+    const e = baseEntries[i];
+    if (e.kind === 'compact' && e.compact.status === 'running') {
+      runningCompactEntry = e;
+      break;
+    }
+  }
+  const compactFailed = result.stopReason === 'cancelled' || result.stopReason === 'error';
+  let nextUsage = view.usage;
+  if (runningCompactEntry || view.usage.compacting) {
+    if (compactFailed) {
+      nextUsage = {
+        used: view.usage.used,
+        size: view.usage.size || 1_048_576,
+        compacting: false,
+        compacted: false,
+      };
+    } else {
+      const prevUsed =
+        runningCompactEntry?.compact.beforeUsed ??
+        (view.usage.used > 0 ? view.usage.used : view.usage.previousUsed);
+      const prevSize =
+        runningCompactEntry?.compact.beforeSize ??
+        (view.usage.size || view.usage.previousSize || 1_048_576);
+      nextUsage = {
+        used: 0,
+        size: prevSize,
+        compacting: false,
+        compacted: true,
+        previousUsed: prevUsed,
+        previousSize: prevSize,
+      };
+    }
+  }
   return {
-    ...view, turn: null, cancelling: false, startedAt: null, updatedAt: now,
+    ...view, turn: null, cancelling: false, startedAt: null, updatedAt: now, usage: nextUsage,
     entries: baseEntries.map((entry, i) => {
+      if (entry.kind === 'compact' && entry.compact.status === 'running') {
+        if (result.stopReason === 'cancelled') {
+          return {
+            ...entry,
+            compact: {
+              ...entry.compact,
+              status: 'cancelled',
+              completedAt: now,
+              detail: 'Interrupted before checkpoint finished',
+            },
+          };
+        }
+        if (result.stopReason === 'error') {
+          return {
+            ...entry,
+            compact: {
+              ...entry.compact,
+              status: 'error',
+              completedAt: now,
+              detail: result.errorMessage || 'Compaction failed',
+            },
+          };
+        }
+        const beforeUsed =
+          entry.compact.beforeUsed ??
+          (view.usage.used > 0 ? view.usage.used : view.usage.previousUsed);
+        const beforeSize =
+          entry.compact.beforeSize ??
+          (view.usage.size || view.usage.previousSize || 1_048_576);
+        const summaryTokens =
+          result.usage?.outputTokens && result.usage.outputTokens > 0
+            ? result.usage.outputTokens
+            : entry.compact.summaryTokens;
+        return {
+          ...entry,
+          compact: {
+            ...entry.compact,
+            status: 'completed',
+            completedAt: now,
+            beforeUsed,
+            beforeSize,
+            summaryTokens,
+          },
+        };
+      }
       if (entry.kind === 'assistant') {
         if (i === finalAssistantIdx) {
           return {
@@ -263,11 +475,109 @@ export function applyUpdate(view: Conversation, params: Record<string, unknown>)
   }
 
   if (kind === 'usage_update') {
-    return {
-      ...view, usage: {
-        used: Number(update.used || 0),
-        size: Number(update.size || 1_048_576),
+    const used = Number(update.used || 0);
+    const size = Number(update.size || view.usage.size || 1_048_576);
+
+    if (view.usage.compacting) {
+      const nextBeforeUsed = Math.max(view.usage.previousUsed ?? 0, used) || undefined;
+      let entries = view.entries;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const entry = entries[i];
+        if (entry.kind === 'compact' && entry.compact.status === 'running') {
+          const updatedBefore = Math.max(entry.compact.beforeUsed ?? 0, used) || undefined;
+          if (updatedBefore !== entry.compact.beforeUsed || size !== entry.compact.beforeSize) {
+            entries = entries.slice();
+            entries[i] = {
+              ...entry,
+              compact: {
+                ...entry.compact,
+                beforeUsed: updatedBefore,
+                beforeSize: size,
+              },
+            };
+          }
+          break;
+        }
       }
+      return {
+        ...view,
+        entries,
+        usage: {
+          used,
+          size,
+          compacting: true,
+          compacted: false,
+          previousUsed: nextBeforeUsed,
+          previousSize: size,
+        },
+      };
+    }
+
+    if (view.usage.compacted) {
+      const prevUsed = view.usage.previousUsed;
+      const clearlyLowered = Boolean(used > 0 && prevUsed && used < prevUsed * 0.7);
+      const isPostCompactTurn = view.turn !== null;
+      if (!isPostCompactTurn && !clearlyLowered) {
+        // Ignore late pre-compaction usage_update packets arriving right after /compact finishes.
+        if (!prevUsed && used > 0) {
+          let entries = view.entries;
+          for (let i = entries.length - 1; i >= 0; i--) {
+            const entry = entries[i];
+            if (entry.kind === 'compact' && entry.compact.status === 'completed' && !entry.compact.beforeUsed) {
+              entries = entries.slice();
+              entries[i] = {
+                ...entry,
+                compact: { ...entry.compact, beforeUsed: used, beforeSize: size },
+              };
+              break;
+            }
+          }
+          return {
+            ...view,
+            entries,
+            usage: {
+              ...view.usage,
+              size,
+              previousUsed: used,
+              previousSize: size,
+            },
+          };
+        }
+        return view;
+      }
+
+      // First real post-compaction measurement: clear compacted badge and backfill afterUsed.
+      let entries = view.entries;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const entry = entries[i];
+        if (entry.kind === 'compact' && entry.compact.status === 'completed' && entry.compact.afterUsed === undefined) {
+          entries = entries.slice();
+          entries[i] = {
+            ...entry,
+            compact: {
+              ...entry.compact,
+              afterUsed: used,
+              afterSize: size,
+            },
+          };
+          break;
+        }
+      }
+      return {
+        ...view,
+        entries,
+        usage: {
+          used,
+          size,
+          compacting: false,
+          compacted: false,
+        },
+      };
+    }
+
+    return {
+      ...view,
+      usage: { used, size },
     };
   }
 
@@ -289,7 +599,9 @@ export function applyUpdate(view: Conversation, params: Record<string, unknown>)
     if (!text && !attachment) return view;
     const prev = view.entries;
     const last = prev[prev.length - 1];
-    if (last && last.kind === 'user') {
+    const startsNewTurnAfterCompact =
+      Boolean(last && last.kind === 'user' && /^\/compact$/i.test(last.text.trim()) && text.length > 0 && !/^\s/.test(text));
+    if (last && last.kind === 'user' && !startsNewTurnAfterCompact) {
       const entries = prev.slice();
       entries[entries.length - 1] = { ...last, text: last.text + text,
         attachments: attachment ? [...(last.attachments ?? []), attachment] : last.attachments };

@@ -623,6 +623,12 @@ export const InputDock: React.FC<InputDockProps> = ({
     'Gemini 4 Neon';
 
   const usagePct = usage.size > 0 ? Math.min(100, (usage.used / usage.size) * 100) : 0;
+  const isCompacting = Boolean(usage.compacting);
+  const isCompacted = !isCompacting && Boolean(usage.compacted);
+  const prevUsagePct =
+    usage.previousUsed && (usage.previousSize || usage.size) > 0
+      ? Math.min(100, (usage.previousUsed / (usage.previousSize || usage.size)) * 100)
+      : null;
   const hasContent =
     value.trim().length > 0 ||
     attachments.length > 0 ||
@@ -1222,12 +1228,20 @@ export const InputDock: React.FC<InputDockProps> = ({
 
           <button
             type="button"
-            className="quiet-link"
+            className="quiet-link status-ctx-link"
             data-active={inspectorTab === 'context'}
+            data-compacting={isCompacting ? 'true' : undefined}
+            data-compacted={isCompacted ? 'true' : undefined}
             onClick={() => onSelectInspector(inspectorTab === 'context' ? 'scope' : 'context')}
-            title="Context window (/context)"
+            title={
+              isCompacting
+                ? 'Compacting context window…'
+                : isCompacted
+                  ? `Context compacted${prevUsagePct !== null ? ` (was ${prevUsagePct.toFixed(1)}%)` : ''} — exact size updates on next message`
+                  : 'Context window (/context)'
+            }
           >
-            {usagePct.toFixed(1)}%
+            {isCompacting ? 'compacting…' : isCompacted ? 'compacted' : `${usagePct.toFixed(1)}%`}
           </button>
 
           {inspectorTab === null && (

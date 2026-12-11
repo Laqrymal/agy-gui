@@ -1172,6 +1172,71 @@
   }
 }
 
+@keyframes compact-beam-in-left {
+  0% {
+    opacity: 0.15;
+    transform: translateX(-82%);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.25;
+    transform: translateX(0%);
+  }
+}
+
+@keyframes compact-beam-in-right {
+  0% {
+    opacity: 0.15;
+    transform: translateX(82%);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.25;
+    transform: translateX(0%);
+  }
+}
+
+@keyframes compact-seam-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  65% {
+    opacity: 1;
+  }
+}
+
+@keyframes compact-chevron-left {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  55% {
+    transform: translateX(1.4px);
+  }
+}
+
+@keyframes compact-chevron-right {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  55% {
+    transform: translateX(-1.4px);
+  }
+}
+
+.app-shell[data-fx='off'] .compact-beam-left,
+.app-shell[data-fx='off'] .compact-beam-right,
+.app-shell[data-fx='off'] .compact-seam,
+.app-shell[data-fx='off'] .compact-chevron-l,
+.app-shell[data-fx='off'] .compact-chevron-r,
+.app-shell[data-fx='off'] .compact-center-seam,
+.app-shell[data-fx='off'] .mini-meter-line[data-compacting='true'] .mini-meter-bar {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dock-textarea {
     caret-animation: manual;
@@ -1238,7 +1303,13 @@
   .turn-process-items > *,
   .turn-diff-file,
   .plan-items,
-  .plan-item {
+  .plan-item,
+  .compact-beam-left,
+  .compact-beam-right,
+  .compact-seam,
+  .compact-chevron-l,
+  .compact-chevron-r,
+  .compact-center-seam {
     animation: none !important;
   }
 

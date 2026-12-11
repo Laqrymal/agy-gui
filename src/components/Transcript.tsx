@@ -12,6 +12,7 @@ import { PermissionBox } from './PermissionBox';
 import { PlanTracker } from './PlanTracker';
 import { PromptNavigator } from './PromptNavigator';
 import { ChatImage, ChatImageContext } from './ChatImage';
+import { CompactStatusBlock } from './CompactStatusBlock';
 import { BlossomSpinner, BrailleSpinner, TerminalShimmerText } from './TerminalWidgets';
 import { ThinkingBlock } from './ThinkingBlock';
 import { ToolCallBlock } from './ToolCallBlock';
@@ -530,6 +531,9 @@ export const Transcript: React.FC<TranscriptProps> = ({
           />
         );
       }
+      if (entry.kind === 'compact') {
+        return <CompactStatusBlock key={entry.id} compact={entry.compact} />;
+      }
       if (entry.kind === 'turn_diff') {
         if (!showPromptDiff) return null;
         return (
@@ -594,6 +598,10 @@ export const Transcript: React.FC<TranscriptProps> = ({
   const quotePillPresence = usePresence(Boolean(selectionPill), 105, 130);
   const shownPill = useRetainedValue(selectionPill, quotePillPresence.mounted);
   const jumpBtnPresence = usePresence(!loadingSession && !stickToBottom && entries.length > 0, 115, 140);
+  const hasRunningCompact = useMemo(
+    () => entries.some((entry) => entry.kind === 'compact' && entry.compact.status === 'running'),
+    [entries],
+  );
 
   return (
     <ChatImageContext.Provider value={imageContext}>
@@ -627,7 +635,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
               <>
                 {pages}
 
-                {isStreaming && (
+                {isStreaming && !hasRunningCompact && (
                   <div className="tui-activity-row tty-entry" role="status">
                     <BlossomSpinner />
                     <TerminalShimmerText text={activeVerb} />

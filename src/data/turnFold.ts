@@ -232,9 +232,13 @@ export function groupTranscriptEntries(
 
     const intermediate: IndexedTranscriptEntry[] = [];
     let hasUnresolvedPermission = false;
+    let hasCompactEntry = false;
     for (let i = userIdx + 1; i < responseStartIdx; i++) {
       const entry = entries[i];
       if (isHiddenTranscriptEntry(entry, isStreaming, activePlan)) continue;
+      if (entry.kind === 'compact') {
+        hasCompactEntry = true;
+      }
       if (entry.kind === 'permission' && !entry.permission.resolved) {
         hasUnresolvedPermission = true;
       }
@@ -243,6 +247,7 @@ export function groupTranscriptEntries(
 
     const shouldFold =
       !hasUnresolvedPermission &&
+      !hasCompactEntry &&
       (intermediate.length >= 2 ||
         (intermediate.length === 1 &&
           (intermediate[0].entry.kind === 'tool' ||

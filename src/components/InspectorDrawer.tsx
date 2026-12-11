@@ -124,6 +124,12 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   );
 
   const usagePct = usage.size > 0 ? Math.min(100, (usage.used / usage.size) * 100) : 0;
+  const isCompacting = Boolean(usage.compacting);
+  const isCompacted = !isCompacting && Boolean(usage.compacted);
+  const prevUsagePct =
+    usage.previousUsed && (usage.previousSize || usage.size) > 0
+      ? Math.min(100, (usage.previousUsed / (usage.previousSize || usage.size)) * 100)
+      : null;
 
   const totals = useMemo(() => (activeTab === 'context' ? entries : []).reduce(
     (acc, entry) => {
@@ -295,22 +301,75 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
         {displayTab === 'context' && (
           <>
-            <div className="context-card tabular">
+            <div
+              className="context-card tabular"
+              data-compacting={isCompacting ? 'true' : undefined}
+              data-compacted={isCompacted ? 'true' : undefined}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
                 <span style={{ color: 'var(--fg-secondary)', fontWeight: 700 }}>
                   ── CONTEXT WINDOW
                 </span>
-                <span style={{ color: 'var(--ansi-cyan)', fontWeight: 700 }}>{usagePct.toFixed(2)}%</span>
+                <span
+                  style={{
+                    color: isCompacted ? 'var(--ansi-green)' : 'var(--ansi-cyan)',
+                    fontWeight: 700,
+                  }}
+                >
+                  {isCompacting ? 'COMPACTING…' : isCompacted ? 'COMPACTED' : `${usagePct.toFixed(2)}%`}
+                </span>
               </div>
 
-              <div className="context-meter-bar" style={{ color: 'var(--ansi-cyan)' }}>
-                [{renderAsciiBar(usagePct, 24)}]
+              {isCompacting ? (
+                <div className="compact-rail compact-rail-drawer" aria-hidden="true">
+                  <div className="compact-track">
+                    <span className="compact-beam compact-beam-left" />
+                    <span className="compact-beam compact-beam-right" />
+                    <span className="compact-seam" />
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="context-meter-bar"
+                  style={{ color: isCompacted ? 'var(--ansi-green)' : 'var(--ansi-cyan)' }}
+                >
+                  [{isCompacted ? '························' : renderAsciiBar(usagePct, 24)}]
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  fontSize: 11,
+                  color: 'var(--fg-muted)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <span>
+                  {isCompacting
+                    ? (usage.previousUsed || usage.used) > 0
+                      ? `summarizing ${((usage.previousUsed || usage.used) / 1000).toFixed(1)}k tok…`
+                      : 'summarizing history…'
+                    : isCompacted
+                      ? prevUsagePct !== null
+                        ? `was ${prevUsagePct.toFixed(1)}% · ready`
+                        : 'checkpoint ready'
+                      : `${usage.used.toLocaleString()} used`}
+                </span>
+                <span>
+                  {isCompacting || isCompacted
+                    ? `${(usage.size / 1_000_000).toFixed(2)}M limit`
+                    : `${usage.size.toLocaleString()} limit`}
+                </span>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--fg-muted)' }}>
-                <span>{usage.used.toLocaleString()} used</span>
-                <span>{usage.size.toLocaleString()} limit</span>
-              </div>
+              {isCompacted && (
+                <div className="context-compacted-note">
+                  Exact token usage updates on your next message.
+                </div>
+              )}
             </div>
 
             <div className="context-card tabular" style={{ fontSize: 11.5 }}>
@@ -339,8 +398,13 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               </div>
             </div>
 
-            <button type="button" className="tty-action-secondary" onClick={onRunCompact}>
-              RUN /compact CHECKPOINT
+            <button
+              type="button"
+              className="tty-action-secondary"
+              disabled={isStreaming || isCompacting}
+              onClick={onRunCompact}
+            >
+              {isCompacting ? 'COMPACTING CONTEXT…' : 'RUN /compact CHECKPOINT'}
             </button>
           </>
         )}
