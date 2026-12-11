@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { COLS, PHYSICS_SCULPTURES, ROWS } from '../data/physicsSculptures';
+import { isMotionDisabled, useMotionAllowed } from './TerminalWidgets';
 
 // One full Cytus scan turn: down (0 → 1, reveals next sculpture behind the line)
 // + up (1 → 2, illuminates the complete sculpture back to the top).
@@ -99,6 +100,7 @@ export const PhysicsSculpture = React.memo(({
   // When triggered manually (click or /art), run a brisk downward wipe then resume normal turn cadence
   const fastWipeRef = useRef(false);
   const lastAdvanceSignalRef = useRef(advanceSignal);
+  const motionAllowed = useMotionAllowed();
 
   const pickNextFromDeck = useCallback((curr: number): number => {
     deckPosRef.current += 1;
@@ -110,11 +112,11 @@ export const PhysicsSculpture = React.memo(({
   }, []);
 
   const triggerManualAdvance = useCallback(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    fastWipeRef.current = !reduced;
+    const staticMode = isMotionDisabled();
+    fastWipeRef.current = !staticMode;
     setState((prev) => {
       const next = pickNextFromDeck(prev.currentIndex);
-      if (reduced) {
+      if (staticMode) {
         return {
           ...prev,
           currentIndex: next,
@@ -139,14 +141,15 @@ export const PhysicsSculpture = React.memo(({
   }, [advanceSignal, triggerManualAdvance]);
 
   useEffect(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!motionAllowed) return;
 
     const id = window.setInterval(() => {
+      if (isMotionDisabled()) return;
       setState((prev) => {
         const streaming = isStreamingRef.current;
         const targetExcited = streaming ? 1 : 0;
         const nextExcited = prev.excited + (targetExcited - prev.excited) * 0.12;
-        const nextPhase = reduced ? prev.phase : prev.phase + (streaming ? 0.042 : 0.022);
+        const nextPhase = prev.phase + (streaming ? 0.042 : 0.022);
 
         // Advance turnPos in [0, 2): 1 full down+up turn = TURN_DURATION_MS
         const speedMult = streaming ? STREAMING_SPEED_MULT : 1;
@@ -169,13 +172,8 @@ export const PhysicsSculpture = React.memo(({
           nextTurnPos -= 2;
           if (!pausedRef.current) {
             const nextIdx = pickNextFromDeck(nextCurrent);
-            if (reduced) {
-              nextCurrent = nextIdx;
-              nextPrev = null;
-            } else {
-              nextPrev = nextCurrent;
-              nextCurrent = nextIdx;
-            }
+            nextPrev = nextCurrent;
+            nextCurrent = nextIdx;
           }
         }
 
@@ -190,7 +188,7 @@ export const PhysicsSculpture = React.memo(({
     }, TICK_MS);
 
     return () => window.clearInterval(id);
-  }, [pickNextFromDeck]);
+  }, [pickNextFromDeck, motionAllowed]);
 
   const currentSpec = PHYSICS_SCULPTURES[state.currentIndex];
   const prevSpec = state.prevIndex !== null ? PHYSICS_SCULPTURES[state.prevIndex] : null;
@@ -226,16 +224,18 @@ export const PhysicsSculpture = React.memo(({
         onClick={triggerManualAdvance}
       >
         <div className="sculpture-stack" aria-hidden="true">
-          <div className="cytus-scanline" style={{ top: `${scanTopPct}%` }}>
-            <span className="cytus-scan-cap left">├</span>
-            <span className="cytus-scan-beam" />
-            <span className="cytus-scan-cap right">┤</span>
-          </div>
+          {motionAllowed && (
+            <div className="cytus-scanline" style={{ top: `${scanTopPct}%` }}>
+              <span className="cytus-scan-cap left">├</span>
+              <span className="cytus-scan-beam" />
+              <span className="cytus-scan-cap right">┤</span>
+            </div>
+          )}
 
           <pre className="sculpture-pre">
             {lines.map((line, r) => {
               const dist = Math.abs(r - activeRow);
-              const lit = dist === 0 ? 'peak' : dist === 1 ? 'near' : 'base';
+              const lit = !motionAllowed ? 'base' : dist === 0 ? 'peak' : dist === 1 ? 'near' : 'base';
               return (
                 <span key={r} className="sculpture-row" data-lit={lit}>
                   {line}

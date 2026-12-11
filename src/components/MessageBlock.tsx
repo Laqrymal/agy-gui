@@ -1,5 +1,5 @@
 import katex from 'katex';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components, type UrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -271,6 +271,16 @@ interface CodeBlockWrapperProps {
 
 const CodePre: React.FC<CodeBlockWrapperProps> = ({ children }) => {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const codeEl = React.Children.toArray(children)[0] as React.ReactElement<{
     className?: string;
@@ -293,10 +303,19 @@ const CodePre: React.FC<CodeBlockWrapperProps> = ({ children }) => {
 
   const handleCopy = () => {
     const raw = extractText(codeEl?.props?.children ?? children);
-    void navigator.clipboard.writeText(raw).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    });
+    void navigator.clipboard
+      ?.writeText(raw)
+      .then(() => {
+        setCopied(true);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopied(false);
+        }, 1500);
+      })
+      .catch(() => {});
   };
 
   return (
@@ -357,6 +376,11 @@ const markdownComponents: Components = {
         <ChatImage source={target} name={path.split('/').pop() || 'Image'} fileTarget={target} />}
     </>;
   },
+  table: ({ node: _node, children, ...props }) => (
+    <div className="markdown-table-wrap">
+      <table {...props}>{children}</table>
+    </div>
+  ),
 };
 
 const remarkPlugins = [remarkGfm, remarkMath];
@@ -413,15 +437,34 @@ export const AssistantMessageBlock = React.memo(({
   verb,
 }: AssistantMessageProps) => {
   const [copiedAll, setCopiedAll] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const resolvedVerb = useMemo(() => verb ?? pickVerbForId(id), [verb, id]);
   const durationLabel = completedAt ? formatVerbDuration(completedAt - startedAt) : null;
 
   const handleCopyMarkdown = () => {
-    void navigator.clipboard.writeText(text).then(() => {
-      setCopiedAll(true);
-      window.setTimeout(() => setCopiedAll(false), 1500);
-    });
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => {
+        setCopiedAll(true);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopiedAll(false);
+        }, 1500);
+      })
+      .catch(() => {});
   };
 
   return (

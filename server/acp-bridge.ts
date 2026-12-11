@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { constants as fsConstants } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,11 +40,62 @@ const CONTROL_TIMEOUT_MS: Record<string, number | undefined> = {
   'session/new': 20_000,
   'session/load': 20_000,
   'session/fork': 20_000,
+  'session/close': 5_000,
   'session/set_config_option': 15_000,
   authenticate: 120_000,
 };
 
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
+const MAX_AGENT_READ_BYTES = 10 * 1024 * 1024;
+
+async function readAgentTextFile(
+  rawPath: unknown,
+  rawLine?: unknown,
+  rawLimit?: unknown
+): Promise<string> {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) {
+    throw new Error('Missing or invalid file path');
+  }
+  const resolved = path.resolve(rawPath);
+  const stat = await fs.stat(resolved);
+  if (!stat.isFile()) {
+    throw new Error('Target path is not a regular file');
+  }
+  if (stat.size > MAX_AGENT_READ_BYTES) {
+    throw new Error(`File exceeds maximum read size of ${MAX_AGENT_READ_BYTES} bytes`);
+  }
+  const handle = await fs.open(resolved, fsConstants.O_RDONLY | fsConstants.O_NONBLOCK);
+  let text: string;
+  try {
+    const opened = await handle.stat();
+    if (!opened.isFile()) {
+      throw new Error('Target path is not a regular file');
+    }
+    if (opened.size > MAX_AGENT_READ_BYTES) {
+      throw new Error(`File exceeds maximum read size of ${MAX_AGENT_READ_BYTES} bytes`);
+    }
+    const buf = Buffer.alloc(opened.size);
+    let offset = 0;
+    while (offset < buf.length) {
+      const { bytesRead } = await handle.read(buf, offset, buf.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    text = buf.subarray(0, offset).toString('utf8');
+  } finally {
+    await handle.close();
+  }
+
+  const hasLine = typeof rawLine === 'number' && Number.isFinite(rawLine);
+  const hasLimit = typeof rawLimit === 'number' && Number.isFinite(rawLimit);
+  if (hasLine || hasLimit) {
+    const lines = text.split(/\r?\n/);
+    const startIdx = hasLine ? Math.max(0, Math.floor(rawLine) - 1) : 0;
+    const endIdx = hasLimit ? startIdx + Math.max(0, Math.floor(rawLimit)) : undefined;
+    return lines.slice(startIdx, endIdx).join('\n');
+  }
+  return text;
+}
 
 // realpath() alone cannot distinguish a missing leaf from a dangling symlink.
 // Resolve the existing prefix and only append components confirmed missing.
@@ -85,6 +137,22 @@ async function writableTarget(filePath: string): Promise<string> {
 
 export function stopChild(proc: ChildProcess | null): Promise<void> {
   if (!proc?.pid || proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
+  const signalProc = (sig: NodeJS.Signals): boolean => {
+    if (!proc.pid) return false;
+    if (process.platform !== 'win32') {
+      try {
+        process.kill(-proc.pid, sig);
+        return true;
+      } catch {
+        // Not a process group leader; fall back to direct child signaling
+      }
+    }
+    try {
+      return proc.kill(sig);
+    } catch {
+      return false;
+    }
+  };
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(deadline);
@@ -92,10 +160,11 @@ export function stopChild(proc: ChildProcess | null): Promise<void> {
       proc.off('close', done);
       resolve();
     };
-    const deadline = setTimeout(() => { proc.kill('SIGKILL'); }, 2_000);
+    const deadline = setTimeout(() => { signalProc('SIGKILL'); }, 2_000);
+    deadline.unref?.();
     proc.once('exit', done);
     proc.once('close', done);
-    if (!proc.kill('SIGTERM')) done();
+    if (!signalProc('SIGTERM')) done();
   });
 }
 
@@ -115,16 +184,23 @@ export class AcpBridge extends EventEmitter {
   private nextId = 1;
   private pending = new Map<number, PendingRpc>();
   private pendingPermissions = new Map<string, PendingPermission>();
+  // Single-process `agy acp` retains an in-memory conversation summary cache for
+  // previously active/loaded sessions even after `agy conversations clean` removes
+  // them from disk. Tombstone deleted IDs so `session/list` never resurrects them.
+  private deletedSessionIds = new Set<string>();
   private initialized = false;
   private initializing: Promise<void> | null = null;
+  private authGate: Promise<void> | null = null;
   public agentInfo: { name: string; version: string } | undefined;
   public authMethods: AuthMethodInfo[] = [];
   public lastError: string | undefined;
 
-  public ensureStarted(): Promise<void> {
-    if (this.disposed) return Promise.reject(new Error('ACP bridge is closed'));
+  public async ensureStarted(): Promise<void> {
+    if (this.disposed) throw new Error('ACP bridge is closed');
+    if (this.authGate) await this.authGate.catch(() => {});
+    if (this.disposed) throw new Error('ACP bridge is closed');
     if (this.initializing) return this.initializing;
-    if (this.proc && this.initialized) return Promise.resolve();
+    if (this.proc && this.initialized) return;
     return this.restartWithEnv();
   }
 
@@ -144,6 +220,7 @@ export class AcpBridge extends EventEmitter {
 
     const proc = spawn('agy', buildAcpSpawnArgs(), {
       stdio: ['pipe', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
       env: { ...buildEnrichedEnv(), ...extraEnv },
     });
 
@@ -154,10 +231,15 @@ export class AcpBridge extends EventEmitter {
     let partialBytes = 0;
     let stderrTail = '';
     let streamFailed = false;
+    let failed = false;
 
     const fail = (err: Error) => {
+      if (failed) return;
+      failed = true;
+      if (this.proc === proc) this.proc = null;
       this.lastError = err.message;
       this.initialized = false;
+      this.deletedSessionIds.clear();
       this.rejectAllPending(err);
       this.emit('status', { ready: false, sessionsInvalidated: true, error: err.message });
     };
@@ -167,7 +249,7 @@ export class AcpBridge extends EventEmitter {
       streamFailed = true;
       partial = '';
       fail(err);
-      proc.kill();
+      void stopChild(proc);
     };
 
     proc.stdout.on('data', (chunk: Buffer) => {
@@ -189,14 +271,14 @@ export class AcpBridge extends EventEmitter {
     });
 
     proc.stderr.on('data', (chunk: Buffer) => {
-      if (this.proc !== proc) return;
+      if (this.proc !== proc || streamFailed) return;
       const marker = 'Language server exited with error';
       const text = stderrTail + stderrDecoder.write(chunk);
       stderrTail = text.slice(-(marker.length - 1));
       if (text.includes(marker)) {
         // Don't forward potentially sensitive raw diagnostics to the web UI.
-        this.lastError = marker;
-        this.emit('status', { ready: false, error: this.lastError });
+        // Tear down and invalidate so the next ensureStarted() cleanly restarts agy acp.
+        failStream(new Error(marker));
       }
     });
 
@@ -208,7 +290,6 @@ export class AcpBridge extends EventEmitter {
 
     proc.on('exit', (code, signal) => {
       if (this.proc !== proc) return;
-      this.proc = null;
       fail(new Error(this.lastError ?? `agy acp exited (code=${code ?? 'null'}, signal=${signal ?? 'null'})`));
     });
 
@@ -238,6 +319,7 @@ export class AcpBridge extends EventEmitter {
     this.initialized = false;
     this.agentInfo = undefined;
     this.authMethods = [];
+    this.deletedSessionIds.clear();
     this.rejectAllPending(reason);
     return proc;
   }
@@ -358,8 +440,7 @@ export class AcpBridge extends EventEmitter {
 
     if (method === 'fs/read_text_file') {
       try {
-        const filePath = String(params.path ?? '');
-        const content = await fs.readFile(path.resolve(filePath), 'utf8');
+        const content = await readAgentTextFile(params.path, params.line, params.limit);
         reply({ result: { content } });
       } catch (err) {
         reply({
@@ -371,8 +452,14 @@ export class AcpBridge extends EventEmitter {
 
     if (method === 'fs/write_text_file') {
       try {
-        const filePath = await writableTarget(String(params.path ?? ''));
-        const content = String(params.content ?? '');
+        if (typeof params.path !== 'string' || !params.path.trim()) {
+          throw new Error('Missing or invalid file path');
+        }
+        if (typeof params.content !== 'string') {
+          throw new Error('Missing or non-string file content');
+        }
+        const filePath = await writableTarget(params.path);
+        const content = params.content;
         if (this.proc !== proc) return;
         await fs.mkdir(path.dirname(filePath), { recursive: true });
         await fs.writeFile(filePath, content, 'utf8');
@@ -423,10 +510,25 @@ export class AcpBridge extends EventEmitter {
   }
 
   public cancelPermissionsForSession(sessionId: string): void {
-    for (const [requestId, permission] of this.pendingPermissions) {
-      if (permission.sessionId === sessionId && this.resolvePermission(requestId, null)) {
+    const canReply = Boolean(this.proc?.stdin.writable);
+    for (const [requestId, permission] of Array.from(this.pendingPermissions.entries())) {
+      if (permission.sessionId !== sessionId) continue;
+      if (canReply) {
+        if (this.resolvePermission(requestId, null)) {
+          this.emit('permission_cancelled', { requestId, sessionId });
+        }
+      } else {
+        this.pendingPermissions.delete(requestId);
         this.emit('permission_cancelled', { requestId, sessionId });
       }
+    }
+  }
+
+  private clearPermissionsForSession(sessionId: string): void {
+    for (const [requestId, permission] of Array.from(this.pendingPermissions.entries())) {
+      if (permission.sessionId !== sessionId) continue;
+      this.pendingPermissions.delete(requestId);
+      this.emit('permission_cancelled', { requestId, sessionId });
     }
   }
 
@@ -458,6 +560,31 @@ export class AcpBridge extends EventEmitter {
     }
   }
 
+  public markSessionDeleted(sessionId: string): void {
+    const id = sessionId.trim();
+    if (id) this.deletedSessionIds.add(id);
+  }
+
+  public unmarkSessionDeleted(sessionId: string): void {
+    const id = sessionId.trim();
+    if (id) this.deletedSessionIds.delete(id);
+  }
+
+  public isSessionDeleted(sessionId: string): boolean {
+    return this.deletedSessionIds.has(sessionId.trim());
+  }
+
+  public async closeSession(sessionId: string): Promise<void> {
+    const id = sessionId.trim();
+    if (!id) return;
+    try {
+      await this.ensureStarted();
+      await this.request('session/close', { sessionId: id });
+    } catch {
+      // Best-effort: older ACP builds or unloaded sessions may ignore or reject close.
+    }
+  }
+
   public async listSessions(cwd?: string): Promise<Record<string, unknown>> {
     await this.ensureStarted();
     const sessions: unknown[] = [];
@@ -467,7 +594,14 @@ export class AcpBridge extends EventEmitter {
       const page = await this.request('session/list', { cwd, cursor }) as {
         sessions?: unknown[]; nextCursor?: string | null;
       };
-      for (const session of page.sessions ?? []) sessions.push(session);
+      for (const session of page.sessions ?? []) {
+        const sid =
+          session && typeof session === 'object' && typeof (session as { sessionId?: unknown }).sessionId === 'string'
+            ? (session as { sessionId: string }).sessionId
+            : '';
+        if (sid && this.deletedSessionIds.has(sid)) continue;
+        sessions.push(session);
+      }
       cursor = page.nextCursor ?? undefined;
       if (cursor && cursors.has(cursor)) throw new Error('Repeated cursor in session history');
       if (cursor) cursors.add(cursor);
@@ -476,6 +610,9 @@ export class AcpBridge extends EventEmitter {
   }
 
   public async loadSession(sessionId: string, cwd: string, useStartupMode = false): Promise<Record<string, unknown>> {
+    if (this.deletedSessionIds.has(sessionId.trim())) {
+      throw new Error('Session has been deleted');
+    }
     await this.ensureStarted();
     const session = await this.request<{ configOptions?: ConfigOption[] }>('session/load', {
       sessionId,
@@ -490,6 +627,9 @@ export class AcpBridge extends EventEmitter {
   }
 
   public async forkSession(sessionId: string, cwd: string): Promise<Record<string, unknown>> {
+    if (this.deletedSessionIds.has(sessionId.trim())) {
+      throw new Error('Session has been deleted');
+    }
     await this.ensureStarted();
     return (await this.request('session/fork', {
       sessionId,
@@ -537,16 +677,24 @@ export class AcpBridge extends EventEmitter {
     promptBlocks: Array<Record<string, unknown>>
   ): Promise<Record<string, unknown>> {
     await this.ensureStarted();
-    return (await this.request('session/prompt', {
-      sessionId,
-      prompt: promptBlocks,
-    })) as Record<string, unknown>;
+    try {
+      return (await this.request('session/prompt', {
+        sessionId,
+        prompt: promptBlocks,
+      })) as Record<string, unknown>;
+    } finally {
+      this.clearPermissionsForSession(sessionId);
+    }
   }
 
   public cancelTurn(sessionId: string): void {
-    if (!this.proc || !this.initialized) return;
     this.cancelPermissionsForSession(sessionId);
-    this.notify('session/cancel', { sessionId });
+    if (!this.proc || !this.initialized || !this.proc.stdin.writable) return;
+    try {
+      this.notify('session/cancel', { sessionId });
+    } catch {
+      // Best-effort cancel if stdin closed concurrently
+    }
   }
 
   /**
@@ -603,11 +751,33 @@ export class AcpBridge extends EventEmitter {
     if (methodId === 'gemini-api-key') {
       const key = apiKey?.trim();
       if (!key) throw new Error('A Gemini API key is required');
+      let releaseAuthGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseAuthGate = resolve;
+      });
+      this.authGate = gate;
       let authenticated = false;
       try {
         await this.restartWithEnv({ GEMINI_API_KEY: key });
         await this.request('authenticate', { methodId });
-        const status = await this.checkAuthStatus();
+        let status: AuthStatusResponse;
+        try {
+          await this.request('session/list', {});
+          status = {
+            ok: true,
+            authenticated: true,
+            agentInfo: this.agentInfo,
+            authMethods: this.authMethods,
+          };
+        } catch (probeErr) {
+          status = {
+            ok: true,
+            authenticated: false,
+            agentInfo: this.agentInfo,
+            authMethods: this.authMethods,
+            reason: probeErr instanceof Error ? probeErr.message : String(probeErr),
+          };
+        }
         authenticated = status.authenticated;
         if (status.reason) status.reason = status.reason.replaceAll(key, '[redacted]');
         return status;
@@ -615,9 +785,14 @@ export class AcpBridge extends EventEmitter {
         const message = err instanceof Error ? err.message : String(err);
         throw new Error(message.replaceAll(key, '[redacted]'));
       } finally {
-        if (!authenticated && !this.disposed) {
-          // spawn omits undefined environment entries, including any inherited key.
-          await this.restartWithEnv({ GEMINI_API_KEY: undefined });
+        try {
+          if (!authenticated && !this.disposed) {
+            // spawn omits undefined environment entries, including any inherited key.
+            await this.restartWithEnv({ GEMINI_API_KEY: undefined }).catch(() => {});
+          }
+        } finally {
+          if (this.authGate === gate) this.authGate = null;
+          releaseAuthGate();
         }
       }
     }

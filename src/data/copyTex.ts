@@ -243,6 +243,28 @@ function serializeFragmentToPlainText(root: Node, initialPreserveWs = false): st
   return initialPreserveWs ? out : out.trimEnd();
 }
 
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function serializeFragmentToHtml(fragment: DocumentFragment): string {
+  return Array.from(fragment.childNodes)
+    .map((child) => {
+      if (child.nodeType === Node.TEXT_NODE) {
+        return escapeHtml(child.textContent ?? '');
+      }
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        return (child as Element).outerHTML ?? '';
+      }
+      return '';
+    })
+    .join('');
+}
+
 /**
  * Extracts a clipboard payload from the active selection when it includes one
  * or more rendered KaTeX formulas. Returns `null` when the selection contains
@@ -261,19 +283,13 @@ export function buildCopyTexPayload(selection: Selection | null): CopyTexPayload
     const rawRange = selection.getRangeAt(i);
     const expanded = expandRangeToKatex(rawRange);
     const fragment = expanded.cloneContents();
+    const html = serializeFragmentToHtml(fragment);
 
     if (!fragment.querySelector('.katex, .katex-display')) {
+      htmlParts.push(html);
       plainParts.push(rawRange.toString());
       continue;
     }
-
-    const html = Array.from(fragment.childNodes)
-      .map((child) =>
-        child.nodeType === Node.TEXT_NODE
-          ? child.textContent ?? ''
-          : (child as Element).outerHTML ?? ''
-      )
-      .join('');
 
     if (replaceKatexWithTex(fragment)) {
       anyKatex = true;
@@ -283,6 +299,7 @@ export function buildCopyTexPayload(selection: Selection | null): CopyTexPayload
       );
       plainParts.push(serializeFragmentToPlainText(fragment, preserveWs));
     } else {
+      htmlParts.push(html);
       plainParts.push(rawRange.toString());
     }
   }

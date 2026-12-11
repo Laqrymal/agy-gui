@@ -11,13 +11,60 @@ const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 function Viewer({ image, phase, onClose }: { image: Picture; phase: PresencePhase; onClose: () => void }) {
   const [view, setView] = useState(fit);
+  const frameRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const pointers = useRef(new Map<number, Point>());
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     setView(fit);
     pointers.current.clear();
   }, [image]);
+
+  useEffect(() => {
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev && prev.isConnected) {
+        prev.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+        return;
+      }
+      if (event.key === 'Tab' && frameRef.current) {
+        const focusables = Array.from(
+          frameRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const active = document.activeElement;
+          if (event.shiftKey) {
+            if (active === first || !frameRef.current.contains(active)) {
+              event.preventDefault();
+              last.focus();
+            }
+          } else if (active === last || !frameRef.current.contains(active)) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
 
   const move = useCallback((factor: number, from?: Point, to = from) => {
     const stage = stageRef.current, img = imageRef.current;
@@ -73,7 +120,7 @@ function Viewer({ image, phase, onClose }: { image: Picture; phase: PresencePhas
   return (
     <div className="lightbox-backdrop" data-presence={phase} role="dialog" aria-modal="true" aria-label={image.name}
       aria-keyshortcuts={image.thumbnail ? 'ArrowLeft ArrowRight Escape' : 'Escape'} onClick={onClose}>
-      <div className="lightbox-frame tty-popup" data-presence={phase} onClick={event => event.stopPropagation()}>
+      <div ref={frameRef} className="lightbox-frame tty-popup" data-presence={phase} onClick={event => event.stopPropagation()}>
         <div className="lightbox-toolbar">
           <span className="lightbox-title" title={image.thumbnail ? '← Previous image · → Next image' : undefined}>IMG :: {image.name}</span>
           <button type="button" aria-label="Zoom out" disabled={view.scale === 1} onClick={() => move(1 / 1.5)}>−</button>
@@ -85,9 +132,15 @@ function Viewer({ image, phase, onClose }: { image: Picture; phase: PresencePhas
           onPointerDown={event => {
             if (event.button !== 0 || pointers.current.size >= 2) return;
             pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-            event.currentTarget.setPointerCapture(event.pointerId);
+            try {
+              event.currentTarget.setPointerCapture(event.pointerId);
+            } catch {
+              // Synthetic or unsupported pointer capture
+            }
           }}
           onPointerMove={pointerMove}
+          onPointerUp={event => pointers.current.delete(event.pointerId)}
+          onPointerCancel={event => pointers.current.delete(event.pointerId)}
           onLostPointerCapture={event => pointers.current.delete(event.pointerId)}
         >
           <img ref={imageRef} className="lightbox-img" src={image.url} alt={image.name}

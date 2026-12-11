@@ -195,24 +195,36 @@ test('a late Git diff cannot repaint the previous workspace over the current one
   await page.evaluate(() => {
     const fetchOriginal = window.fetch.bind(window);
     window.diffReplies = {};
+    window.resolvedBranches = {};
+    window.resolveDiff = (cwd, branch) => {
+      resolvedBranches[cwd] = branch;
+      for (const fn of (diffReplies[cwd] || []).splice(0)) fn(branch);
+    };
     window.fetch = (input, options) => {
       const url = new URL(input, location.href);
-      if (url.pathname !== '/api/workspace/diff') return fetchOriginal(input, options);
+      if (url.pathname !== '/api/git/status') return fetchOriginal(input, options);
       const cwd = url.searchParams.get('cwd');
+      if (cwd in resolvedBranches) {
+        return Promise.resolve(Response.json({
+          isGitRepo: true, branch: resolvedBranches[cwd], staged: [], unstaged: [],
+        }));
+      }
       return new Promise(resolve => {
-        diffReplies[cwd] = branch => resolve(Response.json({isGitRepo:true,branch,files:[]}));
+        (diffReplies[cwd] ??= []).push(branch => resolve(Response.json({
+          isGitRepo: true, branch, staged: [], unstaged: [],
+        })));
       });
     };
   });
   await page.keyboard.press('Control+r');
-  await page.waitForFunction(() => !!diffReplies['/fixture']);
+  await page.waitForFunction(() => (diffReplies['/fixture']?.length || 0) > 0);
   await folder(page,'/beta').click(); await ready(page,'/beta');
-  await page.waitForFunction(() => !!diffReplies['/beta']);
-  await page.evaluate(() => diffReplies['/beta']('beta-branch'));
+  await page.waitForFunction(() => (diffReplies['/beta']?.length || 0) > 0);
+  await page.evaluate(() => resolveDiff('/beta', 'beta-branch'));
   const inspector = page.locator('.tui-inspector');
   await inspector.getByText(/git:\(beta-branch\)/).waitFor();
   await page.evaluate(async () => {
-    diffReplies['/fixture']('old-branch');
+    resolveDiff('/fixture', 'old-branch');
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
   assert.ok((await inspector.innerText()).includes('git:(beta-branch)'));

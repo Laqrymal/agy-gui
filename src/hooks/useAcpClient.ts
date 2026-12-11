@@ -7,7 +7,14 @@ import {
   normalizeWorkspacePath,
   preferredWorkspaceChats,
 } from '../data/workspaces';
-import { applyUpdate, conversation, finishThinking, finishTurn, uid, type Conversation } from './conversationState';
+import {
+  applyUpdate,
+  conversation,
+  finishStreamingEntries,
+  finishTurn,
+  uid,
+  type Conversation,
+} from './conversationState';
 import type {
   AttachmentItem,
   ConfigOption,
@@ -25,7 +32,55 @@ import type {
 const QUOTA_STORAGE_KEY = 'agy.lastQuota.v1';
 const FORKED_SESSIONS_STORAGE_KEY = 'agy.forkedSessions.v1';
 const MAX_STORED_FORKS = 200;
+export const MAX_CACHED_SESSIONS = 30;
 const AUTO_RECOVERY_DELAYS_MS = [8_000, 20_000, 45_000, 90_000];
+
+export function shouldFallbackSessionLoad(
+  action: SessionAction,
+  visibleId: string,
+  cachedSessionIds: ReadonlyMap<string, Conversation>,
+): boolean {
+  return action === 'session_load' && (!visibleId || !cachedSessionIds.has(visibleId));
+}
+
+export function nextSwarmOnSessionChange(
+  prev: SwarmSnapshot | null,
+  sessionId: string,
+): SwarmSnapshot | null {
+  if (!sessionId) return null;
+  if (prev && prev.members.some((m) => m.conversationId === sessionId)) {
+    return prev;
+  }
+  return null;
+}
+
+export function insertQueuedPrompt(
+  existing: readonly QueuedPromptItem[],
+  item: QueuedPromptItem,
+): QueuedPromptItem[] {
+  if (!item.steering) return [...existing, item];
+  let insertAt = 0;
+  while (insertAt < existing.length && existing[insertAt].steering) {
+    insertAt += 1;
+  }
+  return [...existing.slice(0, insertAt), item, ...existing.slice(insertAt)];
+}
+
+export function evictInactiveSessions(
+  cache: Map<string, Conversation>,
+  maxSize: number,
+  protectedIds: ReadonlySet<string>,
+): string[] {
+  if (cache.size <= maxSize) return [];
+  const evicted: string[] = [];
+  for (const [id, session] of cache.entries()) {
+    if (cache.size <= maxSize) break;
+    if (protectedIds.has(id) || session.turn !== null) continue;
+    cache.delete(id);
+    evicted.push(id);
+  }
+  return evicted;
+}
 
 interface AutoRecoveryState {
   warningEntryId?: string;
@@ -118,7 +173,10 @@ interface SessionRequest {
 }
 
 function notice(view: Conversation, text: string, level: 'warning' | 'error' = 'error'): Conversation {
-  return { ...view, entries: [...view.entries, { id: uid('sys'), kind: 'system', level, text, timestamp: Date.now() }] };
+  return {
+    ...view,
+    entries: [...finishStreamingEntries(view.entries), { id: uid('sys'), kind: 'system', level, text, timestamp: Date.now() }],
+  };
 }
 
 export interface AcpGitOptions {
@@ -169,17 +227,21 @@ export function useAcpClient(
   }, [index]);
   const [runningSessions, setRunningSessions] = useState<Set<string>>(() => new Set());
   const [unreadSessions, setUnreadSessions] = useState<Set<string>>(() => new Set());
+  const unreadSessionsRef = useRef<Set<string>>(unreadSessions);
   const [deletingSessions, setDeletingSessions] = useState<Set<string>>(() => new Set());
   const [forkedSessionIds, setForkedSessionIds] = useState<Set<string>>(() => readStoredForkIds());
   const [localForkedSessions, setLocalForkedSessions] = useState<Array<{ id: string; createdAt: string }>>([]);
   const [localStandaloneSessions, setLocalStandaloneSessions] = useState<Array<{ id: string; createdAt: string }>>([]);
   const [customTitles, setCustomTitles] = useState<Record<string, string>>({});
   const customTitlesRef = useRef<Record<string, string>>(customTitles);
-  customTitlesRef.current = customTitles;
   const [queuedBySession, setQueuedBySession] = useState<Record<string, QueuedPromptItem[]>>({});
   const queuedBySessionRef = useRef<Record<string, QueuedPromptItem[]>>(queuedBySession);
-  queuedBySessionRef.current = queuedBySession;
-  const steeringSessionsRef = useRef(new Set<string>());
+  const [steeringSessions, setSteeringSessions] = useState<Set<string>>(() => new Set());
+  const steeringSessionsRef = useRef<Set<string>>(steeringSessions);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
+  const [swarmResubscribeEpoch, setSwarmResubscribeEpoch] = useState(0);
+  const prevSwarmWatchRef = useRef<{ sessionId: string; epoch: number }>({ sessionId: '', epoch: 0 });
+  const deletedSessionIdsRef = useRef(new Set<string>());
   const autoRecoveryRef = useRef(new Map<string, AutoRecoveryState>());
   const sendPromptToSessionRef = useRef<(sessionId: string, text: string, attachments: AttachmentItem[]) => boolean>(() => false);
   const [quotaData, setQuotaData] = useState<QuotaUsageResponse | null>(() => readStoredQuota());
@@ -275,23 +337,65 @@ export function useAcpClient(
   useEffect(() => () => clearQuotaSafetyTimer(), [clearQuotaSafetyTimer]);
 
   const markSessionRead = useCallback((id: string) => {
-    if (!id) return;
-    setUnreadSessions((prev) => {
-      if (!prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
+    if (!id || !unreadSessionsRef.current.has(id)) return;
+    const next = new Set(unreadSessionsRef.current);
+    next.delete(id);
+    unreadSessionsRef.current = next;
+    setUnreadSessions(next);
   }, []);
 
   const markSessionUnread = useCallback((id: string) => {
-    if (!id) return;
-    setUnreadSessions((prev) => {
-      if (prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.add(id);
-      return next;
-    });
+    if (!id || unreadSessionsRef.current.has(id)) return;
+    const next = new Set(unreadSessionsRef.current);
+    next.add(id);
+    unreadSessionsRef.current = next;
+    setUnreadSessions(next);
+  }, []);
+
+  const addSteeringSession = useCallback((id: string) => {
+    if (!id || steeringSessionsRef.current.has(id)) return;
+    const next = new Set(steeringSessionsRef.current);
+    next.add(id);
+    steeringSessionsRef.current = next;
+    setSteeringSessions(next);
+  }, []);
+
+  const deleteSteeringSession = useCallback((id: string): boolean => {
+    if (!id || !steeringSessionsRef.current.has(id)) return false;
+    const next = new Set(steeringSessionsRef.current);
+    next.delete(id);
+    steeringSessionsRef.current = next;
+    setSteeringSessions(next);
+    return true;
+  }, []);
+
+  const clearSteeringSessions = useCallback(() => {
+    if (steeringSessionsRef.current.size === 0) return;
+    const empty = new Set<string>();
+    steeringSessionsRef.current = empty;
+    setSteeringSessions(empty);
+  }, []);
+
+  const setCustomTitleEntry = useCallback((id: string, title: string) => {
+    const prev = customTitlesRef.current;
+    if (title) {
+      if (prev[id] === title) return;
+      const next = { ...prev, [id]: title };
+      customTitlesRef.current = next;
+      setCustomTitles(next);
+    } else if (id in prev) {
+      const next = { ...prev };
+      delete next[id];
+      customTitlesRef.current = next;
+      setCustomTitles(next);
+    }
+  }, []);
+
+  const resolveFallbackTitle = useCallback((id: string, cwd: string, summaries?: readonly SessionSummary[]): string => {
+    const list = summaries ?? historyRef.current;
+    const match = list.find((s) => s.sessionId === id);
+    if (match?.title && match.title.trim()) return match.title;
+    return isStandaloneWorkspacePath(cwd, standaloneRootRef.current) ? 'New chat' : 'New session';
   }, []);
 
   // Only a change to the selected transcript needs to render it. Background
@@ -299,7 +403,20 @@ export function useAcpClient(
   const publish = useCallback((next: Conversation, select = false, batchText = false) => {
     const previous = sessions.current.get(next.id);
     if (next.id) {
+      // Delete and re-insert to keep MRU order for bounded cache eviction.
+      if (previous) sessions.current.delete(next.id);
       sessions.current.set(next.id, next);
+      if (sessions.current.size > MAX_CACHED_SESSIONS) {
+        const protectedIds = new Set<string>([next.id]);
+        if (visible.current.id) protectedIds.add(visible.current.id);
+        for (const id of unreadSessionsRef.current) protectedIds.add(id);
+        for (const id of Object.keys(queuedBySessionRef.current)) protectedIds.add(id);
+        for (const id of autoRecoveryRef.current.keys()) protectedIds.add(id);
+        for (const req of requests.current.values()) {
+          if (req.sessionId) protectedIds.add(req.sessionId);
+        }
+        evictInactiveSessions(sessions.current, MAX_CACHED_SESSIONS, protectedIds);
+      }
       if (select || !previous) {
         const cwd = normalizeWorkspacePath(next.cwd);
         // An unselected first visit may finish in the background. Remember it
@@ -318,6 +435,7 @@ export function useAcpClient(
     }
     if (select || visible.current.id === next.id) {
       visible.current = next;
+      if (next.id) setSessionLoaded(sessions.current.has(next.id));
       if (batchText) {
         if (!publishFrame.current) {
           setView(next); // No frame of artificial latency for an isolated chunk.
@@ -367,19 +485,26 @@ export function useAcpClient(
       state.warningEntryId = warningEntryId;
     }
     if (state.inFlight || state.timer !== undefined) return;
-    if (state.attempts >= AUTO_RECOVERY_DELAYS_MS.length) return;
+    if (state.attempts >= AUTO_RECOVERY_DELAYS_MS.length) {
+      clearAutoRecovery(sessionId);
+      return;
+    }
     const delay = AUTO_RECOVERY_DELAYS_MS[state.attempts];
     state.timer = window.setTimeout(() => {
       const latest = autoRecoveryRef.current.get(sessionId);
       if (latest) latest.timer = undefined;
       attemptAutoRecoveryRef.current(sessionId);
     }, delay);
-  }, []);
+  }, [clearAutoRecovery]);
 
   const attemptAutoRecovery = useCallback((sessionId: string) => {
     const state = autoRecoveryRef.current.get(sessionId);
     const session = sessions.current.get(sessionId);
     if (!state || !session || state.inFlight || session.turn !== null) return;
+    if (state.attempts >= AUTO_RECOVERY_DELAYS_MS.length) {
+      clearAutoRecovery(sessionId);
+      return;
+    }
     if (state.timer !== undefined) {
       window.clearTimeout(state.timer);
       state.timer = undefined;
@@ -390,7 +515,7 @@ export function useAcpClient(
       state.inFlight = false;
       scheduleAutoRecovery(sessionId, state.warningEntryId);
     }
-  }, [scheduleAutoRecovery, sendWs]);
+  }, [clearAutoRecovery, scheduleAutoRecovery, sendWs]);
 
   attemptAutoRecoveryRef.current = attemptAutoRecovery;
 
@@ -403,6 +528,7 @@ export function useAcpClient(
     const background = purpose === 'preload';
     if (!background) earlyWorkspace.current = null;
     if (action === 'session_load' && sessionId) {
+      if (deletedSessionIdsRef.current.has(sessionId)) return;
       const cached = sessions.current.get(sessionId);
       if (cached) {
         if (background) return;
@@ -515,6 +641,26 @@ export function useAcpClient(
     return () => window.clearInterval(timer);
   }, [view.turn, view.cancelling, publish]);
 
+  const dispatchQueuedPrompt = useCallback((sessionId: string, expectedItemId?: string): boolean => {
+    const queued = queuedBySessionRef.current[sessionId];
+    if (!queued || queued.length === 0) return false;
+    const target = expectedItemId ? queued.find((item) => item.id === expectedItemId) : queued[0];
+    if (!target) return false;
+    const sent = sendPromptToSessionRef.current(sessionId, target.text, target.attachments);
+    if (!sent) return false;
+    const latest = queuedBySessionRef.current[sessionId] ?? [];
+    const rest = latest.filter((item) => item.id !== target.id);
+    const nextMap = { ...queuedBySessionRef.current };
+    if (rest.length > 0) nextMap[sessionId] = rest;
+    else delete nextMap[sessionId];
+    queuedBySessionRef.current = nextMap;
+    setQueuedBySession(nextMap);
+    if (!rest.some((item) => item.steering)) {
+      deleteSteeringSession(sessionId);
+    }
+    return true;
+  }, [deleteSteeringSession]);
+
   useEffect(() => {
     let closed = false;
     let reconnectTimer: number | undefined;
@@ -523,13 +669,13 @@ export function useAcpClient(
       window.clearTimeout(cancelTimers.get(id));
       cancelTimers.delete(id);
     }
-    function resetConnectionState() {
+    function resetConnectionState(preserveSwarm = false) {
       for (const id of cancelTimers.keys()) clearCancelTimer(id);
       cancelAnimationFrame(publishFrame.current);
       publishFrame.current = 0;
       const last = visible.current;
       if (last.turn !== null) {
-        const interrupted = notice(finishTurn(last),
+        const interrupted = notice(finishTurn(last, { stopReason: 'disconnected' }),
           'Connection lost before the turn finished. Check the session before retrying.', 'warning');
         visible.current = interrupted;
         setView(interrupted);
@@ -538,15 +684,35 @@ export function useAcpClient(
       lastSessionByWorkspace.current.clear();
       preloadAttempts.current.clear();
       earlyWorkspace.current = null;
+      setSessionLoaded(false);
       setIndex(null);
       requests.current.clear();
       setRunningSessions(new Set());
-      setUnreadSessions(new Set());
+      const emptyUnread = new Set<string>();
+      unreadSessionsRef.current = emptyUnread;
+      setUnreadSessions(emptyUnread);
       setDeletingSessions(new Set());
       setLocalStandaloneSessions([]);
       selectedRequest.current = null;
       setPendingSession(null);
-      setSwarm(null);
+      clearSteeringSessions();
+      const prevQueued = queuedBySessionRef.current;
+      let hadSteeringFlag = false;
+      const cleanedQueued: Record<string, QueuedPromptItem[]> = {};
+      for (const [sid, items] of Object.entries(prevQueued)) {
+        cleanedQueued[sid] = items.map((item) => {
+          if (!item.steering) return item;
+          hadSteeringFlag = true;
+          const { steering: _steering, ...rest } = item;
+          return rest;
+        });
+      }
+      if (hadSteeringFlag) {
+        queuedBySessionRef.current = cleanedQueued;
+        setQueuedBySession(cleanedQueued);
+      }
+      setSwarmResubscribeEpoch((n) => n + 1);
+      if (!preserveSwarm) setSwarm(null);
       clearAllAutoRecovery();
       autoInit.current = false;
     }
@@ -598,7 +764,7 @@ export function useAcpClient(
           return;
         }
         if (msg.type === 'acp_status') {
-          if (msg.sessionsInvalidated) resetConnectionState();
+          if (msg.sessionsInvalidated) resetConnectionState(Boolean(msg.ready));
           setAcpReady(Boolean(msg.ready));
           if (msg.agentInfo) setAgentInfo(msg.agentInfo as typeof agentInfo);
           setAcpError(typeof msg.error === 'string' ? msg.error : undefined);
@@ -606,32 +772,53 @@ export function useAcpClient(
           return;
         }
         if (msg.type === 'session_list') {
+          const deleted = deletedSessionIdsRef.current;
+          const incomingSessions = ((msg.sessions ?? []) as SessionSummary[]).filter(
+            (s) => !deleted.has(s.sessionId),
+          );
           if (msg.sessionTitles && typeof msg.sessionTitles === 'object' && !Array.isArray(msg.sessionTitles)) {
+            const prevCustomTitles = customTitlesRef.current;
             const incoming = msg.sessionTitles as Record<string, string>;
             customTitlesRef.current = incoming;
             setCustomTitles(incoming);
-            const activeCustom = visible.current.id ? incoming[visible.current.id] : undefined;
-            if (activeCustom && visible.current.title !== activeCustom) {
-              publish({ ...visible.current, title: activeCustom });
+            for (const [sid, cached] of Array.from(sessions.current.entries())) {
+              const custom = incoming[sid];
+              if (custom) {
+                if (cached.title !== custom) publish({ ...cached, title: custom });
+              } else if (sid in prevCustomTitles) {
+                const reverted = resolveFallbackTitle(sid, cached.cwd, incomingSessions);
+                if (cached.title !== reverted) publish({ ...cached, title: reverted });
+              }
+            }
+            const activeId = visible.current.id;
+            if (activeId && !sessions.current.has(activeId)) {
+              const activeCustom = incoming[activeId];
+              if (activeCustom && visible.current.title !== activeCustom) {
+                publish({ ...visible.current, title: activeCustom });
+              } else if (!activeCustom && activeId in prevCustomTitles) {
+                const reverted = resolveFallbackTitle(activeId, visible.current.cwd, incomingSessions);
+                if (visible.current.title !== reverted) publish({ ...visible.current, title: reverted });
+              }
             }
           }
-          setIndex({ sessions: (msg.sessions ?? []) as SessionSummary[],
-            lastUsedSessions: (msg.lastUsedSessions ?? {}) as Record<string, string> });
+          const rawLastUsed = (msg.lastUsedSessions ?? {}) as Record<string, string>;
+          const filteredLastUsed: Record<string, string> = {};
+          for (const [cwdKey, savedId] of Object.entries(rawLastUsed)) {
+            if (!deleted.has(savedId)) filteredLastUsed[cwdKey] = savedId;
+          }
+          setIndex({ sessions: incomingSessions, lastUsedSessions: filteredLastUsed });
           return;
         }
         if (msg.type === 'session_renamed' && typeof msg.sessionId === 'string') {
           const id = msg.sessionId;
           const nextTitle = typeof msg.title === 'string' ? msg.title.trim() : '';
-          setCustomTitles((prev) => {
-            const next = { ...prev };
-            if (nextTitle) next[id] = nextTitle;
-            else delete next[id];
-            customTitlesRef.current = next;
-            return next;
-          });
+          setCustomTitleEntry(id, nextTitle);
           const existing = sessions.current.get(id);
-          if (existing && nextTitle && existing.title !== nextTitle) {
-            publish({ ...existing, title: nextTitle });
+          if (existing) {
+            const targetTitle = nextTitle || resolveFallbackTitle(id, existing.cwd);
+            if (existing.title !== targetTitle) {
+              publish({ ...existing, title: targetTitle });
+            }
           }
           if (!nextTitle) {
             sendWs({ type: 'session_list' });
@@ -640,9 +827,20 @@ export function useAcpClient(
         }
         if (msg.type === 'session_deleted' && typeof msg.sessionId === 'string') {
           const id = msg.sessionId;
+          deletedSessionIdsRef.current.add(id);
           clearCancelTimer(id);
           clearAutoRecovery(id);
-          steeringSessionsRef.current.delete(id);
+          deleteSteeringSession(id);
+          for (const [reqKey, req] of Array.from(requests.current.entries())) {
+            if (req.sessionId === id) {
+              requests.current.delete(reqKey);
+              if (req.purpose === 'preload') setLastPreloadReply(reqKey);
+              if (selectedRequest.current === reqKey) {
+                selectedRequest.current = null;
+                setPendingSession(null);
+              }
+            }
+          }
           sessions.current.delete(id);
           for (const [cwdKey, savedId] of lastSessionByWorkspace.current.entries()) {
             if (savedId === id) lastSessionByWorkspace.current.delete(cwdKey);
@@ -659,12 +857,7 @@ export function useAcpClient(
             next.delete(id);
             return next;
           });
-          setUnreadSessions((prev) => {
-            if (!prev.has(id)) return prev;
-            const next = new Set(prev);
-            next.delete(id);
-            return next;
-          });
+          markSessionRead(id);
           setLocalForkedSessions((prev) => prev.filter((item) => item.id !== id));
           setLocalStandaloneSessions((prev) => prev.filter((item) => item.id !== id));
           setForkedSessionIds((prev) => {
@@ -674,13 +867,7 @@ export function useAcpClient(
             writeStoredForkIds(next);
             return next;
           });
-          setCustomTitles((prev) => {
-            if (!(id in prev)) return prev;
-            const next = { ...prev };
-            delete next[id];
-            customTitlesRef.current = next;
-            return next;
-          });
+          setCustomTitleEntry(id, '');
           if (id in queuedBySessionRef.current) {
             const nextMap = { ...queuedBySessionRef.current };
             delete nextMap[id];
@@ -703,6 +890,7 @@ export function useAcpClient(
           });
 
           if (visible.current.id === id) {
+            setSessionLoaded(false);
             const targetCwd = normalizeWorkspacePath(visible.current.cwd);
             const wasStandalone = isStandaloneWorkspacePath(targetCwd, standaloneRootRef.current);
             if (wasStandalone) {
@@ -734,7 +922,22 @@ export function useAcpClient(
           const res = (msg.result ?? {}) as Packet;
           const id = msg.type === 'session_loaded' ? msg.sessionId : res.sessionId;
           if (typeof id !== 'string' || !id || (req.action === 'session_load' && id !== req.sessionId)) {
-            if (select) reportSystemError('The agent did not confirm the selected session.');
+            if (select) {
+              reportSystemError('The agent did not confirm the selected session.');
+              if (shouldFallbackSessionLoad(req.action, visible.current.id, sessions.current)) {
+                requestSession(
+                  'session_new',
+                  req.standalone ? (standaloneRootRef.current || req.cwd) : req.cwd,
+                  undefined,
+                  req.standalone ? 'New chat' : undefined,
+                  req.purpose === 'startup' ? 'startup' : 'select',
+                  Boolean(req.standalone),
+                );
+              }
+            }
+            return;
+          }
+          if (deletedSessionIdsRef.current.has(id)) {
             return;
           }
           const parent = msg.forked && req.sessionId ? sessions.current.get(req.sessionId) : undefined;
@@ -750,7 +953,10 @@ export function useAcpClient(
             (msg.forked ? buildForkTitle(parent?.title) : isStandalone ? 'New chat' : 'New session');
           let next = conversation(id, actualCwd, initialTitle);
           if (parent) {
-            next.entries = finishTurn(parent).entries.filter(e => e.kind !== 'permission' || e.permission.resolved);
+            next.entries = finishTurn({
+              ...parent,
+              entries: parent.entries.filter(e => e.kind !== 'permission' || e.permission.resolved),
+            }).entries;
             next.plan = parent.plan;
             next.usage = parent.usage;
           }
@@ -806,6 +1012,7 @@ export function useAcpClient(
         if (msg.type === 'session_update') {
           const params = msg.params as Packet | undefined;
           if (!params || typeof params.sessionId !== 'string') return;
+          if (deletedSessionIdsRef.current.has(params.sessionId)) return;
           const target = sessions.current.get(params.sessionId);
           if (target) {
             const kind = (params.update as Packet | undefined)?.sessionUpdate;
@@ -835,13 +1042,29 @@ export function useAcpClient(
           if (selectedRequest.current === reqId) {
             selectedRequest.current = null; setPendingSession(null);
             reportSystemError(String(msg.message || 'Session request failed'));
-            if (failed.purpose === 'startup' && failed.action === 'session_load' && !visible.current.id) {
-              requestSession('session_new', failed.cwd);
+            if (shouldFallbackSessionLoad(failed.action, visible.current.id, sessions.current)) {
+              requestSession(
+                'session_new',
+                failed.standalone ? (standaloneRootRef.current || failed.cwd) : failed.cwd,
+                undefined,
+                failed.standalone ? 'New chat' : undefined,
+                failed.purpose === 'startup' ? 'startup' : 'select',
+                Boolean(failed.standalone),
+              );
             }
           }
           return;
         }
         if (msg.type === 'error' && msg.action === 'session_list') setIndex(prev => prev ?? emptyIndex);
+        if (msg.type === 'error' && msg.action === 'recover_auto_mode') {
+          const recoveryId = typeof msg.sessionId === 'string' ? msg.sessionId : '';
+          const recovery = recoveryId ? autoRecoveryRef.current.get(recoveryId) : undefined;
+          if (recovery) {
+            recovery.inFlight = false;
+            scheduleAutoRecovery(recoveryId, recovery.warningEntryId);
+          }
+          return;
+        }
         if (msg.type === 'error' && msg.action === 'delete_session') {
           const failedId = typeof msg.sessionId === 'string' ? msg.sessionId : '';
           if (failedId) {
@@ -884,7 +1107,7 @@ export function useAcpClient(
         } else if (msg.type === 'permission_request') {
           const requestId = String(msg.requestId);
           publish({
-            ...current, entries: [...finishThinking(current.entries), {
+            ...current, entries: [...finishStreamingEntries(current.entries), {
               id: 'perm_' + requestId, kind: 'permission',
               permission: {
                 requestId, sessionId: current.id, toolCall: (msg.toolCall ?? {}) as Packet,
@@ -914,16 +1137,22 @@ export function useAcpClient(
           if (msg.action === 'prompt' || msg.action === 'cancel') {
             if (current.turn !== reqId) return;
             clearCancelTimer(current.id);
-            next = msg.action === 'prompt' ? finishTurn(current) : { ...current, cancelling: false };
-            if (msg.action === 'prompt' && visible.current.id !== current.id) {
-              markSessionUnread(current.id);
+            if (msg.action === 'prompt') {
+              deleteSteeringSession(current.id);
+              next = finishTurn(current, { stopReason: 'error' });
+              if (visible.current.id !== current.id) {
+                markSessionUnread(current.id);
+              }
+            } else {
+              next = { ...current, cancelling: false };
             }
           }
           publish(notice(next, String(msg.message || 'ACP request error')));
         } else if (current.turn !== null && current.turn === reqId) {
           if (msg.type === 'turn_started') {
             const verb = pickThinkingVerb(current.verb.active);
-            publish({ ...current, verb, activity: verb.active + '…', startedAt: Date.now() });
+            const now = Date.now();
+            publish({ ...current, verb, activity: verb.active + '…', startedAt: now, updatedAt: now });
           } else if (msg.type === 'turn_finished') {
             clearCancelTimer(current.id);
             let finished = finishTurn(current, res as { stopReason?: string; usage?: TurnUsage });
@@ -953,17 +1182,12 @@ export function useAcpClient(
             }
             gitOptionsRef.current?.onTurnFinished?.();
             sendWs({ type: 'session_list' });
-            const wasSteering = steeringSessionsRef.current.delete(current.id);
+            const wasSteering = deleteSteeringSession(current.id);
             const queued = queuedBySessionRef.current[current.id];
             if (queued && queued.length > 0 && (wasSteering || res.stopReason !== 'cancelled')) {
-              const [nextItem, ...rest] = queued;
-              const nextMap = { ...queuedBySessionRef.current };
-              if (rest.length > 0) nextMap[current.id] = rest;
-              else delete nextMap[current.id];
-              queuedBySessionRef.current = nextMap;
-              setQueuedBySession(nextMap);
+              const nextItemId = queued[0].id;
               queueMicrotask(() => {
-                sendPromptToSessionRef.current(current.id, nextItem.text, nextItem.attachments);
+                dispatchQueuedPrompt(current.id, nextItemId);
               });
             }
           } else if (msg.type === 'turn_cancelled') {
@@ -974,17 +1198,12 @@ export function useAcpClient(
               const latest = sessions.current.get(current.id);
               if (latest?.turn === reqId) {
                 publish(finishTurn(latest, { stopReason: 'cancelled' }));
-                const wasSteering = steeringSessionsRef.current.delete(current.id);
+                const wasSteering = deleteSteeringSession(current.id);
                 const queued = queuedBySessionRef.current[current.id];
                 if (wasSteering && queued && queued.length > 0) {
-                  const [nextItem, ...rest] = queued;
-                  const nextMap = { ...queuedBySessionRef.current };
-                  if (rest.length > 0) nextMap[current.id] = rest;
-                  else delete nextMap[current.id];
-                  queuedBySessionRef.current = nextMap;
-                  setQueuedBySession(nextMap);
+                  const nextItemId = queued[0].id;
                   queueMicrotask(() => {
-                    sendPromptToSessionRef.current(current.id, nextItem.text, nextItem.attachments);
+                    dispatchQueuedPrompt(current.id, nextItemId);
                   });
                 }
               }
@@ -994,7 +1213,7 @@ export function useAcpClient(
       };
       ws.onclose = () => {
         if (closed || wsRef.current !== ws) return;
-        resetConnectionState();
+        resetConnectionState(false);
         wsRef.current = null;
         setAcpReady(false); setWsConnected(false);
         reconnectTimer = window.setTimeout(connect, 2200);
@@ -1009,7 +1228,7 @@ export function useAcpClient(
       window.clearTimeout(reconnectTimer);
       wsRef.current?.close();
     };
-  }, [applyQuotaUpdate, attemptAutoRecovery, clearAllAutoRecovery, clearAutoRecovery, clearQuotaSafetyTimer, markSessionUnread, publish, reportSystemError, requestSession, scheduleAutoRecovery, sendWs]);
+  }, [applyQuotaUpdate, attemptAutoRecovery, clearAllAutoRecovery, clearAutoRecovery, clearQuotaSafetyTimer, clearSteeringSessions, deleteSteeringSession, dispatchQueuedPrompt, markSessionRead, markSessionUnread, publish, reportSystemError, requestSession, resolveFallbackTitle, scheduleAutoRecovery, sendWs, setCustomTitleEntry]);
 
   useEffect(() => {
     if (!authAuthenticated || !wsConnected || !acpReady || !pinnedWorkspaces) return;
@@ -1020,11 +1239,12 @@ export function useAcpClient(
       const pinned = pinnedWorkspaces.some(pin => normalizeWorkspacePath(pin) === cwd);
       if (pinned && !view.id && !index) return;
       const saved = pinned ? preferredChats.get(cwd) : undefined;
-      if (view.id) requestSession('session_load', view.cwd, view.id, view.title); // Reconnect, not a cold launch.
+      const isStandalone = isStandaloneWorkspacePath(cwd, standaloneRootRef.current);
+      if (view.id) requestSession('session_load', view.cwd, view.id, view.title, 'select', isStandalone); // Reconnect, not a cold launch.
       else if (saved) requestSession('session_load', view.cwd, saved.sessionId, saved.title, 'startup');
       else requestSession('session_new', view.cwd, undefined, undefined, 'startup');
     }
-  }, [authAuthenticated, wsConnected, acpReady, index, pinnedWorkspaces, preferredChats, view.cwd, view.id, view.title, requestSession, selectWorkspace]);
+  }, [authAuthenticated, wsConnected, acpReady, index, pinnedWorkspaces, preferredChats, sessionLoaded, view.cwd, view.id, view.title, requestSession, selectWorkspace]);
 
   // Only a confirmed, visible selection counts as use. Replaying a chat in
   // the background must not change which chat is remembered on the next launch.
@@ -1098,9 +1318,10 @@ export function useAcpClient(
     ) {
       return false;
     }
+    const now = Date.now();
     publish({
-      ...target, plan: [], turn: reqId, cancelling: false, startedAt: Date.now(), entries: [...target.entries,
-      { id: uid('u'), kind: 'user', text, attachments, timestamp: Date.now() }]
+      ...target, plan: [], turn: reqId, cancelling: false, startedAt: now, updatedAt: now, entries: [...target.entries,
+      { id: uid('u'), kind: 'user', text, attachments, timestamp: now }]
     });
     return true;
   }, [acpReady, publish, sendWs]);
@@ -1136,19 +1357,19 @@ export function useAcpClient(
       steering: steer || undefined,
     };
     const existing = queuedBySessionRef.current[current.id] ?? [];
-    const nextList = steer ? [item, ...existing] : [...existing, item];
+    const nextList = insertQueuedPrompt(existing, item);
     const nextMap = { ...queuedBySessionRef.current, [current.id]: nextList };
     queuedBySessionRef.current = nextMap;
     setQueuedBySession(nextMap);
 
     if (steer) {
-      steeringSessionsRef.current.add(current.id);
+      addSteeringSession(current.id);
       if (!current.cancelling && sendWs({ type: 'cancel', sessionId: current.id, reqId: current.turn })) {
         publish({ ...current, cancelling: true });
       }
     }
     return true;
-  }, [acpReady, publish, sendPromptToSession, sendWs]);
+  }, [acpReady, addSteeringSession, publish, sendPromptToSession, sendWs]);
 
   const removeQueuedPrompt = useCallback((itemId: string): QueuedPromptItem | null => {
     const id = visible.current.id;
@@ -1162,12 +1383,12 @@ export function useAcpClient(
     if (rest.length > 0) nextMap[id] = rest;
     else delete nextMap[id];
     if (!rest.some((item) => item.steering)) {
-      steeringSessionsRef.current.delete(id);
+      deleteSteeringSession(id);
     }
     queuedBySessionRef.current = nextMap;
     setQueuedBySession(nextMap);
     return target;
-  }, []);
+  }, [deleteSteeringSession]);
 
   const popLastQueuedPrompt = useCallback((): QueuedPromptItem | null => {
     const id = visible.current.id;
@@ -1187,52 +1408,62 @@ export function useAcpClient(
     if (!target) return false;
 
     if (current.turn === null) {
-      removeQueuedPrompt(itemId);
-      return sendPromptToSession(current.id, target.text, target.attachments);
+      const sent = sendPromptToSession(current.id, target.text, target.attachments);
+      if (sent) removeQueuedPrompt(itemId);
+      return sent;
     }
-    const steered: QueuedPromptItem = { ...target, steering: true };
-    const rest = list.filter((item) => item.id !== itemId);
-    const nextMap = { ...queuedBySessionRef.current, [current.id]: [steered, ...rest] };
-    queuedBySessionRef.current = nextMap;
-    setQueuedBySession(nextMap);
-    steeringSessionsRef.current.add(current.id);
+    if (!target.steering) {
+      const steered: QueuedPromptItem = { ...target, steering: true };
+      const rest = list.filter((item) => item.id !== itemId);
+      const nextMap = { ...queuedBySessionRef.current, [current.id]: insertQueuedPrompt(rest, steered) };
+      queuedBySessionRef.current = nextMap;
+      setQueuedBySession(nextMap);
+    }
+    addSteeringSession(current.id);
     if (!current.cancelling && sendWs({ type: 'cancel', sessionId: current.id, reqId: current.turn })) {
       publish({ ...current, cancelling: true });
     }
     return true;
-  }, [acpReady, publish, removeQueuedPrompt, sendPromptToSession, sendWs]);
+  }, [acpReady, addSteeringSession, publish, removeQueuedPrompt, sendPromptToSession, sendWs]);
 
-  function cancelTurn() {
+  const cancelTurn = useCallback(() => {
     const current = visible.current;
-    if (current.id) steeringSessionsRef.current.delete(current.id);
+    if (current.id) deleteSteeringSession(current.id);
     if (current.turn !== null && !current.cancelling &&
       sendWs({ type: 'cancel', sessionId: current.id, reqId: current.turn })) publish({ ...current, cancelling: true });
-  }
+  }, [deleteSteeringSession, publish, sendWs]);
   const respondPermission = useCallback((requestId: string, optionId: string) => {
     sendWs({ type: 'permission_response', requestId, optionId, sessionId: visible.current.id });
   }, [sendWs]);
-  function setConfigOption(configId: string, value: string) {
+  const setConfigOption = useCallback((configId: string, value: string) => {
     if (visible.current.id && selectedRequest.current === null) {
       if (configId === 'mode') clearAutoRecovery(visible.current.id);
       sendWs({ type: 'set_config', sessionId: visible.current.id, configId, value });
     }
-  }
+  }, [clearAutoRecovery, sendWs]);
   const createStandaloneSession = useCallback(() => {
     requestSession('session_new', standaloneRootRef.current || '', undefined, 'New chat', 'select', true);
   }, [requestSession]);
-  function createNewSession(cwd?: string) {
+  const createNewSession = useCallback((cwd?: string) => {
     if (cwd) {
       requestSession('session_new', cwd);
+      return;
+    }
+    if (pendingSession) {
+      if (pendingSession.standalone) {
+        createStandaloneSession();
+      } else {
+        requestSession('session_new', pendingSession.cwd);
+      }
       return;
     }
     if (isStandaloneWorkspacePath(visible.current.cwd, standaloneRootRef.current)) {
       createStandaloneSession();
       return;
     }
-    const targetCwd = pendingSession && !pendingSession.standalone ? pendingSession.cwd : visible.current.cwd;
-    requestSession('session_new', targetCwd);
-  }
-  function forkSession() {
+    requestSession('session_new', visible.current.cwd);
+  }, [createStandaloneSession, pendingSession, requestSession]);
+  const forkSession = useCallback(() => {
     const current = visible.current;
     if (current.id) {
       requestSession(
@@ -1244,7 +1475,7 @@ export function useAcpClient(
         isStandaloneWorkspacePath(current.cwd, standaloneRootRef.current)
       );
     }
-  }
+  }, [requestSession]);
   const selectSession = useCallback((s: SessionSummary) => {
     requestSession('session_load', s.cwd, s.sessionId, s.title || 'Untitled session');
   }, [requestSession]);
@@ -1252,19 +1483,16 @@ export function useAcpClient(
   const renameSession = useCallback((sessionId: string, rawTitle: string) => {
     if (!sessionId) return;
     const cleanTitle = rawTitle.replace(/\s+/g, ' ').trim().slice(0, 160);
-    setCustomTitles((prev) => {
-      const next = { ...prev };
-      if (cleanTitle) next[sessionId] = cleanTitle;
-      else delete next[sessionId];
-      customTitlesRef.current = next;
-      return next;
-    });
+    setCustomTitleEntry(sessionId, cleanTitle);
     const existing = sessions.current.get(sessionId);
-    if (existing && cleanTitle && existing.title !== cleanTitle) {
-      publish({ ...existing, title: cleanTitle });
+    if (existing) {
+      const targetTitle = cleanTitle || resolveFallbackTitle(sessionId, existing.cwd);
+      if (existing.title !== targetTitle) {
+        publish({ ...existing, title: targetTitle });
+      }
     }
     sendWs({ type: 'rename_session', sessionId, title: cleanTitle });
-  }, [publish, sendWs]);
+  }, [publish, resolveFallbackTitle, sendWs, setCustomTitleEntry]);
 
   const deleteSession = useCallback((sessionId: string) => {
     if (!sessionId) return;
@@ -1357,7 +1585,7 @@ export function useAcpClient(
           sessionId: id,
           title: customTitles[id] || session.title,
           cwd: session.cwd,
-          updatedAt: new Date(session.startedAt ?? Date.now()).toISOString(),
+          updatedAt: new Date(session.startedAt ?? session.updatedAt).toISOString(),
           forked: forkedSessionIds.has(id) || undefined,
         });
       }
@@ -1370,7 +1598,7 @@ export function useAcpClient(
   );
   const commands = useMemo(() => [...TUI_LOCAL_COMMANDS, ...view.commands], [view.commands]);
   const switchingSession = pendingSession !== null;
-  const isSteeringActive = Boolean(view.id && view.cancelling && steeringSessionsRef.current.has(view.id));
+  const isSteeringActive = Boolean(view.id && view.cancelling && steeringSessions.has(view.id));
   const isStandaloneSession = isStandaloneWorkspacePath(view.cwd, standaloneRoot);
   const pendingStatusText = pendingSession
     ? pendingSession.standalone
@@ -1388,12 +1616,23 @@ export function useAcpClient(
             : 'loading session…'
     : undefined;
   const submitStatus = !wsConnected ? 'reconnecting…' : pendingStatusText ? pendingStatusText :
-    !acpReady || !view.id ? 'waiting for session…' : isSteeringActive ? 'steering…' : view.cancelling ? 'cancelling…' : undefined;
+    !acpReady || !view.id || !sessionLoaded ? 'waiting for session…' : isSteeringActive ? 'steering…' : view.cancelling ? 'cancelling…' : undefined;
+  const refreshSessions = useCallback(() => sendWs({ type: 'session_list' }), [sendWs]);
   useEffect(() => {
-    setSwarm(null);
+    const currentId = view.id || '';
+    setSwarm((prev) => nextSwarmOnSessionChange(prev, currentId));
     if (!wsConnected) return;
-    sendWs({ type: 'watch_swarm', sessionId: view.id || null });
-  }, [wsConnected, view.id, sendWs]);
+    const prevWatch = prevSwarmWatchRef.current;
+    const forceResubscribe =
+      Boolean(currentId) &&
+      prevWatch.sessionId === currentId &&
+      prevWatch.epoch !== swarmResubscribeEpoch;
+    prevSwarmWatchRef.current = { sessionId: currentId, epoch: swarmResubscribeEpoch };
+    if (forceResubscribe) {
+      sendWs({ type: 'watch_swarm', sessionId: null });
+    }
+    sendWs({ type: 'watch_swarm', sessionId: currentId || null });
+  }, [wsConnected, view.id, swarmResubscribeEpoch, sendWs]);
 
   return {
     wsConnected, acpReady, acpError, agentInfo, tierName, defaultCwd, standaloneRoot, isStandaloneSession, cwd: view.cwd, pendingCwd, pendingSession, switchingSession, submitStatus,
@@ -1402,6 +1641,6 @@ export function useAcpClient(
     plan: view.plan, swarm, usage: view.usage, quotaData, quotaRefreshing, refreshQuota, isStreaming: view.turn !== null, turnStartedAt: view.startedAt,
     activeVerb: isSteeringActive ? 'Steering…' : view.cancelling ? 'Cancelling…' : view.activity,
     sendPrompt, enqueuePrompt, removeQueuedPrompt, popLastQueuedPrompt, steerQueuedPrompt, cancelTurn, respondPermission,
-    setConfigOption, createNewSession, createStandaloneSession, forkSession, selectSession, renameSession, deleteSession, selectWorkspace, markTurnDiffReverted, refreshSessions: () => sendWs({ type: 'session_list' })
+    setConfigOption, createNewSession, createStandaloneSession, forkSession, selectSession, renameSession, deleteSession, selectWorkspace, markTurnDiffReverted, refreshSessions
   };
 }

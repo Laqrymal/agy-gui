@@ -66,24 +66,32 @@ export interface GitStatusBadge {
   behind: number;
 }
 
+const EMPTY_GIT_BADGE: GitStatusBadge = {
+  isGitRepo: false,
+  dirtyCount: 0,
+  stagedCount: 0,
+  ahead: 0,
+  behind: 0,
+};
+
 export function useGitBadge(
   cwd: string,
   enabled: boolean,
   includeUntracked: boolean,
   refreshSignal: number
 ): GitStatusBadge {
-  const [badge, setBadge] = useState<GitStatusBadge>({
-    isGitRepo: false,
-    dirtyCount: 0,
-    stagedCount: 0,
-    ahead: 0,
-    behind: 0,
-  });
+  const [badge, setBadge] = useState<GitStatusBadge>(EMPTY_GIT_BADGE);
+  const prevCwdRef = useRef(cwd);
 
   useEffect(() => {
+    const cwdChanged = prevCwdRef.current !== cwd;
+    prevCwdRef.current = cwd;
     if (!enabled || !cwd) {
-      setBadge({ isGitRepo: false, dirtyCount: 0, stagedCount: 0, ahead: 0, behind: 0 });
+      setBadge(EMPTY_GIT_BADGE);
       return;
+    }
+    if (cwdChanged) {
+      setBadge(EMPTY_GIT_BADGE);
     }
     const controller = new AbortController();
     fetch(
@@ -92,7 +100,11 @@ export function useGitBadge(
     )
       .then((r) => (r.ok ? r.json() : null))
       .then((data: GitStatusResponse | null) => {
-        if (!data || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
+        if (!data) {
+          setBadge(EMPTY_GIT_BADGE);
+          return;
+        }
         const uniquePaths = new Set([
           ...(data.staged || []).map((f) => f.path),
           ...(data.unstaged || []).map((f) => f.path),
@@ -107,7 +119,9 @@ export function useGitBadge(
         });
       })
       .catch(() => {
-        /* ignore aborted / offline */
+        if (!controller.signal.aborted) {
+          setBadge(EMPTY_GIT_BADGE);
+        }
       });
     return () => controller.abort();
   }, [cwd, enabled, includeUntracked, refreshSignal]);

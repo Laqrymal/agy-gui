@@ -14,6 +14,11 @@ import type {
   UsageInfo,
   WorkspaceFileEntry,
 } from '../types/acp';
+import {
+  classifySlashCommand,
+  extractLeadingSlashCommands,
+  slashCommandBadgeMeta,
+} from '../data/commands';
 import { EffortSlider } from './EffortSlider';
 import { FileMentionMenu } from './FileMentionMenu';
 import { QuoteTray } from './QuoteTray';
@@ -54,6 +59,9 @@ interface InputDockProps {
   onCycleMode: () => void;
   modeSweepKey: number;
   commands: SlashCommandItem[];
+  selectedCommands?: SlashCommandItem[];
+  onAddCommand?: (cmd: SlashCommandItem) => void;
+  onRemoveCommand?: (name: string) => void;
   onExecuteLocalCommand: (name: string) => boolean;
   usage: UsageInfo;
   tokenRate: TokenRateMetrics;
@@ -71,6 +79,16 @@ interface InputDockProps {
   onResetComposerHeight?: () => void;
   onResizingChange?: (axis: 'x' | 'y' | null) => void;
 }
+
+const PARAMETERIZED_TUI_COMMANDS = new Set([
+  'model',
+  'effort',
+  'mode',
+  'theme',
+  'width',
+  'fx',
+  'workspace',
+]);
 
 const MODE_LABELS: Record<string, string> = {
   unknown: '-- MODE UNAVAILABLE --',
@@ -110,6 +128,9 @@ export const InputDock: React.FC<InputDockProps> = ({
   onCycleMode,
   modeSweepKey,
   commands,
+  selectedCommands = [],
+  onAddCommand,
+  onRemoveCommand,
   onExecuteLocalCommand,
   usage,
   tokenRate,
@@ -130,14 +151,22 @@ export const InputDock: React.FC<InputDockProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [openDropdown, setOpenDropdown] = useState<'model' | null>(null);
   const [slashIndex, setSlashIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [caretPos, setCaretPos] = useState<number | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionFiles, setMentionFiles] = useState<WorkspaceFileEntry[]>([]);
   const [mentionLoading, setMentionLoading] = useState(false);
+  const [mentionDismissed, setMentionDismissed] = useState(false);
   const [historyCursor, setHistoryCursor] = useState<number>(-1);
+  const savedDraftRef = useRef('');
+  const modelMenuRef = useRef<HTMLDivElement | null>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [sendPulseKey, setSendPulseKey] = useState(0);
   const [launch, setLaunch] = useState<{ key: number; text: string } | null>(null);
   const [killingAttachments, setKillingAttachments] = useState<Set<string>>(() => new Set());
   const [killingQueued, setKillingQueued] = useState<Set<string>>(() => new Set());
+  const [killingCommands, setKillingCommands] = useState<Set<string>>(() => new Set());
+  const [pingCommand, setPingCommand] = useState<{ name: string; seq: number } | null>(null);
   const killTimersRef = useRef<Map<string, number>>(new Map());
   const [composing, setComposing] = useState(false);
 
@@ -191,6 +220,53 @@ export const InputDock: React.FC<InputDockProps> = ({
     killTimersRef.current.set(key, timer);
   };
 
+  const addOrPingCommand = (cmd: SlashCommandItem) => {
+    const normalized: SlashCommandItem = { ...cmd, kind: classifySlashCommand(cmd) };
+    const existing = selectedCommands.find(
+      (item) => item.name.toLowerCase() === normalized.name.toLowerCase(),
+    );
+    if (existing) {
+      // Cancel any in-flight kill on the same chip and pulse it to show it's active.
+      const killKey = `cmd:${existing.name.toLowerCase()}`;
+      const pendingTimer = killTimersRef.current.get(killKey);
+      if (pendingTimer !== undefined) {
+        window.clearTimeout(pendingTimer);
+        killTimersRef.current.delete(killKey);
+        setKillingCommands((prev) => {
+          if (!prev.has(existing.name)) return prev;
+          const next = new Set(prev);
+          next.delete(existing.name);
+          return next;
+        });
+      }
+      setPingCommand((prev) => ({ name: existing.name, seq: (prev?.seq ?? 0) + 1 }));
+      return;
+    }
+    onAddCommand?.(normalized);
+  };
+
+  const handleKillCommand = (name: string) => {
+    if (!onRemoveCommand) return;
+    if (isInstantMotion()) {
+      onRemoveCommand(name);
+      return;
+    }
+    const key = `cmd:${name.toLowerCase()}`;
+    if (killTimersRef.current.has(key)) return;
+    setKillingCommands((prev) => new Set(prev).add(name));
+    const timer = window.setTimeout(() => {
+      killTimersRef.current.delete(key);
+      setKillingCommands((prev) => {
+        if (!prev.has(name)) return prev;
+        const next = new Set(prev);
+        next.delete(name);
+        return next;
+      });
+      onRemoveCommand(name);
+    }, 160);
+    killTimersRef.current.set(key, timer);
+  };
+
   // The sent draft lifts off the prompt line as a short-lived ghost while the
   // real (already cleared) textarea stays interactive underneath it.
   useEffect(() => {
@@ -205,15 +281,19 @@ export const InputDock: React.FC<InputDockProps> = ({
 
   const triggerSubmit = () => {
     if (blockedSubmitStatus) return;
+    const cmdPrefix = selectedCommands.map((c) => `/${c.name}`).join(' ');
     const firstLine = value.trim().split('\n').find((line) => line.trim())?.trim() ?? '';
+    const combinedFirstLine = [cmdPrefix, firstLine].filter(Boolean).join(' ');
     const summary =
-      firstLine ||
+      combinedFirstLine ||
       (quotes.length > 0
         ? `❝ ${quotes.length} ${quotes.length === 1 ? 'quote' : 'quotes'}`
         : attachments.length > 0
           ? `@ ${attachments.length} ${attachments.length === 1 ? 'attachment' : 'attachments'}`
           : '');
     if (onSubmit() !== true) return;
+    savedDraftRef.current = '';
+    setHistoryCursor(-1);
     const key = sendPulseKey + 1;
     setSendPulseKey(key);
     setLaunch({ key, text: summary.length > 160 ? `${summary.slice(0, 160)}…` : summary });
@@ -229,22 +309,60 @@ export const InputDock: React.FC<InputDockProps> = ({
   useEffect(() => {
     if (!openDropdown) return;
     const onClick = () => setOpenDropdown(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpenDropdown(null);
+        modelTriggerRef.current?.focus();
+      }
+    };
     window.addEventListener('click', onClick);
-    return () => window.removeEventListener('click', onClick);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('click', onClick);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
   }, [openDropdown]);
 
-  const slashQuery = useMemo(() => {
-    const match = /^\/([^\s]*)$/.exec(value);
-    return match ? match[1].toLowerCase() : null;
-  }, [value]);
+  const slashMatch = useMemo(() => {
+    const pos = caretPos === null ? value.length : Math.min(caretPos, value.length);
+    const before = value.slice(0, pos);
+    const match = /(^|\s)\/([a-zA-Z0-9:._-]*)$/.exec(before);
+    if (!match) return null;
+    const start = match.index + match[1].length;
+    return {
+      query: match[2].toLowerCase(),
+      start,
+      end: pos,
+      isWholeInput: start === 0 && pos === value.length,
+    };
+  }, [value, caretPos]);
+
+  const slashQuery = slashMatch && !slashDismissed ? slashMatch.query : null;
 
   const filteredCommands = useMemo(() => {
     if (slashQuery === null) return [];
-    return commands.filter(
+    const kindOrder = (c: SlashCommandItem) => {
+      const k = classifySlashCommand(c);
+      return k === 'command' ? 0 : k === 'skill' ? 1 : 2;
+    };
+    const matches = commands.filter(
       (c) =>
         c.name.toLowerCase().includes(slashQuery) ||
         c.description.toLowerCase().includes(slashQuery)
     );
+    if (!slashQuery) {
+      return [...matches].sort((a, b) => kindOrder(a) - kindOrder(b));
+    }
+    const rank = (c: SlashCommandItem) => {
+      const name = c.name.toLowerCase();
+      if (name === slashQuery) return 0;
+      if (name.startsWith(slashQuery)) return 1;
+      if (name.includes(slashQuery)) return 2;
+      return 3;
+    };
+    return [...matches].sort((a, b) => rank(a) - rank(b) || kindOrder(a) - kindOrder(b));
   }, [commands, slashQuery]);
 
   useEffect(() => {
@@ -286,22 +404,62 @@ export const InputDock: React.FC<InputDockProps> = ({
     };
   }, [mentionMatch, cwd]);
 
-  const selectSlashCommand = (cmd: SlashCommandItem) => {
-    if (cmd.source === 'tui') {
+  const selectSlashCommand = (cmd: SlashCommandItem, viaTab = false) => {
+    const kind = classifySlashCommand(cmd);
+    const removeCurrentSlashToken = (): { nextVal: string; nextCaret: number } => {
+      if (!slashMatch) return { nextVal: '', nextCaret: 0 };
+      const before = value.slice(0, slashMatch.start);
+      const after = value.slice(slashMatch.end);
+      // Avoid leaving a double space when removing a token in the middle of a sentence.
+      const trimmedAfter = /[ \t]$/.test(before) && /^[ \t]/.test(after) ? after.slice(1) : after;
+      return { nextVal: `${before}${trimmedAfter}`, nextCaret: before.length };
+    };
+
+    const focusAt = (pos: number) => {
+      setCaretPos(pos);
+      window.requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(pos, pos);
+      });
+    };
+
+    if (kind === 'tui' && !viaTab && !PARAMETERIZED_TUI_COMMANDS.has(cmd.name.toLowerCase())) {
       const handled = onExecuteLocalCommand(cmd.name);
       if (handled) {
-        onChange('');
+        const { nextVal, nextCaret } = removeCurrentSlashToken();
+        setSlashDismissed(false);
+        onChange(nextVal);
+        if (nextVal) focusAt(nextCaret);
         return;
       }
+    }
+    if (onAddCommand) {
+      const { nextVal, nextCaret } = removeCurrentSlashToken();
+      addOrPingCommand(cmd);
+      setSlashDismissed(false);
+      onChange(nextVal);
+      focusAt(nextCaret);
+      return;
+    }
+    if (slashMatch) {
+      const before = value.slice(0, slashMatch.start);
+      const after = value.slice(slashMatch.end);
+      const inserted = `/${cmd.name} `;
+      onChange(`${before}${inserted}${after}`);
+      focusAt(before.length + inserted.length);
+      return;
     }
     onChange(`/${cmd.name} `);
     textareaRef.current?.focus();
   };
 
   const selectMentionFile = (file: WorkspaceFileEntry) => {
-    const nextVal = value.replace(/(?:^|\s)@([^\s@]*)$/, (m) =>
-      m.startsWith(' ') ? ` @${file.relativePath} ` : `@${file.relativePath} `
+    const nextVal = value.replace(/(^|\s)@([^\s@]*)$/, (_m, lead: string) =>
+      `${lead}@${file.relativePath} `
     );
+    setMentionDismissed(false);
     onChange(nextVal);
     onAttachWorkspaceFile(file);
     textareaRef.current?.focus();
@@ -310,7 +468,7 @@ export const InputDock: React.FC<InputDockProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || composing || e.keyCode === 229) return;
     if (slashQuery !== null && filteredCommands.length > 0) {
-      const visibleCount = Math.min(filteredCommands.length, 14);
+      const visibleCount = filteredCommands.length;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSlashIndex((i) => (i + 1) % visibleCount);
@@ -324,33 +482,61 @@ export const InputDock: React.FC<InputDockProps> = ({
       if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
         e.preventDefault();
         const chosen = filteredCommands[slashIndex];
-        if (chosen) selectSlashCommand(chosen);
+        if (chosen) selectSlashCommand(chosen, e.key === 'Tab');
         return;
       }
       if (e.key === 'Escape') {
         e.preventDefault();
-        onChange('');
+        e.stopPropagation();
+        if (slashMatch?.isWholeInput) {
+          onChange('');
+          setCaretPos(0);
+        } else {
+          setSlashDismissed(true);
+        }
         return;
       }
     }
 
-    if (mentionMatch !== null && mentionFiles.length > 0) {
-      const visibleCount = Math.min(mentionFiles.length, 12);
-      if (e.key === 'ArrowDown') {
+    if (slashQuery === null && mentionMatch !== null && !mentionDismissed) {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        setMentionIndex((i) => (i + 1) % visibleCount);
+        e.stopPropagation();
+        setMentionDismissed(true);
         return;
       }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setMentionIndex((i) => (i - 1 + visibleCount) % visibleCount);
-        return;
+      if (mentionFiles.length > 0) {
+        const visibleCount = Math.min(mentionFiles.length, 12);
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setMentionIndex((i) => (i + 1) % visibleCount);
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setMentionIndex((i) => (i - 1 + visibleCount) % visibleCount);
+          return;
+        }
+        if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+          e.preventDefault();
+          const chosen = mentionFiles[mentionIndex];
+          if (chosen) selectMentionFile(chosen);
+          return;
+        }
       }
-      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
-        e.preventDefault();
-        const chosen = mentionFiles[mentionIndex];
-        if (chosen) selectMentionFile(chosen);
-        return;
+    }
+
+    if (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.altKey && selectedCommands.length > 0) {
+      const el = textareaRef.current;
+      if (el && el.selectionStart === 0 && el.selectionEnd === 0) {
+        const lastActive = [...selectedCommands]
+          .reverse()
+          .find((cmd) => !killingCommands.has(cmd.name));
+        if (lastActive) {
+          e.preventDefault();
+          handleKillCommand(lastActive.name);
+          return;
+        }
       }
     }
 
@@ -362,6 +548,7 @@ export const InputDock: React.FC<InputDockProps> = ({
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      savedDraftRef.current = '';
       setHistoryCursor(-1);
       triggerSubmit();
       return;
@@ -372,11 +559,15 @@ export const InputDock: React.FC<InputDockProps> = ({
       if (el && el.selectionStart === 0) {
         if (!value && queuedPrompts.length > 0 && onPopLastQueuedPrompt?.()) {
           e.preventDefault();
+          savedDraftRef.current = '';
           setHistoryCursor(-1);
           return;
         }
         if (promptHistory.length > 0) {
           e.preventDefault();
+          if (historyCursor === -1) {
+            savedDraftRef.current = value;
+          }
           const nextIdx = Math.min(historyCursor + 1, promptHistory.length - 1);
           setHistoryCursor(nextIdx);
           onChange(promptHistory[promptHistory.length - 1 - nextIdx]);
@@ -386,7 +577,13 @@ export const InputDock: React.FC<InputDockProps> = ({
       e.preventDefault();
       const nextIdx = historyCursor - 1;
       setHistoryCursor(nextIdx);
-      onChange(nextIdx < 0 ? '' : promptHistory[promptHistory.length - 1 - nextIdx]);
+      if (nextIdx < 0) {
+        const draft = savedDraftRef.current;
+        savedDraftRef.current = '';
+        onChange(draft);
+      } else {
+        onChange(promptHistory[promptHistory.length - 1 - nextIdx]);
+      }
     }
   };
 
@@ -417,13 +614,17 @@ export const InputDock: React.FC<InputDockProps> = ({
     'Gemini 4 Neon';
 
   const usagePct = usage.size > 0 ? Math.min(100, (usage.used / usage.size) * 100) : 0;
-  const hasContent = value.trim().length > 0 || attachments.length > 0 || quotes.length > 0;
+  const hasContent =
+    value.trim().length > 0 ||
+    attachments.length > 0 ||
+    quotes.length > 0 ||
+    selectedCommands.length > 0;
 
   const slashOpen = slashQuery !== null && filteredCommands.length > 0;
   const slashPresence = usePresence(slashOpen, 115, 145);
   const shownSlashCommands = useRetainedValue(slashOpen ? filteredCommands : null, slashPresence.mounted);
 
-  const mentionOpen = slashQuery === null && mentionMatch !== null;
+  const mentionOpen = slashQuery === null && mentionMatch !== null && !mentionDismissed;
   const mentionPresence = usePresence(mentionOpen, 115, 145);
 
   const modelMenuOpen = openDropdown === 'model' && Boolean(modelOpt);
@@ -481,6 +682,10 @@ export const InputDock: React.FC<InputDockProps> = ({
           presence={mentionPresence.phase}
           onSelect={selectMentionFile}
           onHover={setMentionIndex}
+          onDismiss={() => {
+            setMentionDismissed(true);
+            textareaRef.current?.focus();
+          }}
         />
       )}
 
@@ -584,11 +789,14 @@ export const InputDock: React.FC<InputDockProps> = ({
               data-killing={killingAttachments.has(att.id) || undefined}
             >
               {att.kind === 'image' && att.previewUrl ? (
-                <img
-                  src={att.previewUrl}
-                  alt={att.name}
+                <button
+                  type="button"
+                  className="attachment-thumb-btn"
                   onClick={() => onPreviewImage(att.previewUrl!, att.name)}
-                />
+                  aria-label={`Preview ${att.name}`}
+                >
+                  <img src={att.previewUrl} alt={att.name} />
+                </button>
               ) : (
                 <span style={{ color: 'var(--accent)', fontWeight: 700 }}>@</span>
               )}
@@ -616,40 +824,132 @@ export const InputDock: React.FC<InputDockProps> = ({
           </span>
         </span>
 
-        <div className="dock-input-field" data-composing={composing}>
-          {launch?.text && (
-            <span key={`ghost-${launch.key}`} className="dock-launch-ghost" aria-hidden="true">
-              {launch.text}
-            </span>
+        <div className="dock-composer-main" data-has-commands={selectedCommands.length > 0 || undefined}>
+          {selectedCommands.length > 0 && (
+            <div className="dock-command-pills" role="list" aria-label="Selected commands and skills">
+              {selectedCommands.map((cmd) => {
+                const kind = classifySlashCommand(cmd);
+                const badge = slashCommandBadgeMeta(kind);
+                const isKilling = killingCommands.has(cmd.name);
+                const isPinging = pingCommand?.name === cmd.name;
+                return (
+                  <span
+                    key={cmd.name}
+                    role="listitem"
+                    className="dock-cmd-chip"
+                    data-kind={kind}
+                    data-killing={isKilling || undefined}
+                    title={cmd.description ? `/${cmd.name} — ${cmd.description}` : `/${cmd.name}`}
+                  >
+                    {isPinging && (
+                      <span key={`ping-${pingCommand.seq}`} className="dock-cmd-ping" aria-hidden="true" />
+                    )}
+                    <span className="dock-cmd-tag" aria-hidden="true">
+                      <span className="dock-cmd-glyph">{badge.glyph}</span>
+                      <span>{badge.label}</span>
+                    </span>
+                    <span className="dock-cmd-name">/{cmd.name}</span>
+                    {onRemoveCommand && (
+                      <button
+                        type="button"
+                        className="dock-cmd-remove"
+                        onClick={() => handleKillCommand(cmd.name)}
+                        aria-label={`Remove /${cmd.name}`}
+                        title={`Remove /${cmd.name} (Backspace)`}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
           )}
-          <textarea
-            ref={textareaRef}
-            className="dock-textarea"
-            rows={1}
-            style={
-              composerHeight !== null
-                ? {
-                    height: `${composerHeight}px`,
-                    minHeight: `${composerHeight}px`,
-                    maxHeight: `${composerHeight}px`,
+
+          <div className="dock-input-field" data-composing={composing}>
+            {launch?.text && (
+              <span key={`ghost-${launch.key}`} className="dock-launch-ghost" aria-hidden="true">
+                {launch.text}
+              </span>
+            )}
+            <textarea
+              ref={textareaRef}
+              className="dock-textarea"
+              rows={1}
+              style={
+                composerHeight !== null
+                  ? {
+                      height: `${composerHeight}px`,
+                      minHeight: `${composerHeight}px`,
+                      maxHeight: `${composerHeight}px`,
+                    }
+                  : undefined
+              }
+              value={value}
+              placeholder={
+                selectedCommands.length > 0
+                  ? isStreaming
+                    ? `Add note for /${selectedCommands[selectedCommands.length - 1].name}… (Backspace removes · Enter ${queuedPolicy === 'send-immediately' ? 'steers' : 'queues'})`
+                    : `Add instructions for /${selectedCommands[selectedCommands.length - 1].name}… (Backspace removes · Enter sends)`
+                  : isStreaming
+                    ? queuedPolicy === 'send-immediately'
+                      ? '  Steer turn… (Enter send · ⌥M queue · Esc stop)'
+                      : '  Queue follow-up… (Enter queue · ⌥M steer · Esc stop)'
+                    : '  Message Antigravity… (/ commands · @ file · drop image)'
+              }
+              onChange={(e) => {
+                if (historyCursor !== -1) {
+                  setHistoryCursor(-1);
+                  savedDraftRef.current = '';
+                }
+                if (mentionDismissed) setMentionDismissed(false);
+                if (slashDismissed) setSlashDismissed(false);
+                const nextRaw = e.currentTarget.value;
+                const nextPos = e.currentTarget.selectionStart ?? nextRaw.length;
+                if (onAddCommand) {
+                  if (nextRaw.startsWith('/')) {
+                    const { extracted, remainder } = extractLeadingSlashCommands(nextRaw, commands);
+                    if (extracted.length > 0) {
+                      for (const cmd of extracted) addOrPingCommand(cmd);
+                      setCaretPos(remainder.length);
+                      onChange(remainder);
+                      return;
+                    }
                   }
-                : undefined
-            }
-            value={value}
-            placeholder={
-              isStreaming
-                ? queuedPolicy === 'send-immediately'
-                  ? '  Steer turn… (Enter send · ⌥M queue · Esc stop)'
-                  : '  Queue follow-up… (Enter queue · ⌥M steer · Esc stop)'
-                : '  Message Antigravity… (/ commands · @ file · drop image)'
-            }
-            onChange={(e) => onChange(e.currentTarget.value)}
-            onKeyDown={handleKeyDown}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={() => setComposing(false)}
-            onPaste={handlePaste}
-            aria-label="Prompt input"
-          />
+                  const beforeCaret = nextRaw.slice(0, nextPos);
+                  const midMatch = /(^|\s)\/([a-zA-Z0-9:._-]+)[ \t]$/.exec(beforeCaret);
+                  if (midMatch) {
+                    const typedName = midMatch[2].toLowerCase();
+                    const found = commands.find((c) => c.name.toLowerCase() === typedName);
+                    if (found && classifySlashCommand(found) !== 'tui') {
+                      const tokenStart = midMatch.index + midMatch[1].length;
+                      const beforeToken = nextRaw.slice(0, tokenStart);
+                      const afterToken = nextRaw.slice(nextPos);
+                      const collapsed = `${beforeToken}${afterToken}`;
+                      addOrPingCommand(found);
+                      setCaretPos(beforeToken.length);
+                      onChange(collapsed);
+                      window.requestAnimationFrame(() => {
+                        const el = textareaRef.current;
+                        if (el) el.setSelectionRange(beforeToken.length, beforeToken.length);
+                      });
+                      return;
+                    }
+                  }
+                }
+                setCaretPos(nextPos);
+                onChange(nextRaw);
+              }}
+              onClick={(e) => setCaretPos(e.currentTarget.selectionStart ?? e.currentTarget.value.length)}
+              onKeyUp={(e) => setCaretPos(e.currentTarget.selectionStart ?? e.currentTarget.value.length)}
+              onSelect={(e) => setCaretPos(e.currentTarget.selectionStart ?? e.currentTarget.value.length)}
+              onKeyDown={handleKeyDown}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={() => setComposing(false)}
+              onPaste={handlePaste}
+              aria-label="Prompt input"
+            />
+          </div>
         </div>
 
         <div className="dock-inline-actions">
@@ -737,9 +1037,11 @@ export const InputDock: React.FC<InputDockProps> = ({
 
           <div className="status-select-wrap">
             <button
+              ref={modelTriggerRef}
               type="button"
               className="quiet-link status-model-trigger"
               data-open={openDropdown === 'model'}
+              aria-haspopup="menu"
               aria-expanded={openDropdown === 'model'}
               onClick={(e) => {
                 e.stopPropagation();
@@ -752,19 +1054,39 @@ export const InputDock: React.FC<InputDockProps> = ({
 
             {modelMenuPresence.mounted && modelOpt && (
               <div
+                ref={modelMenuRef}
+                role="menu"
+                aria-label="Select model"
                 className="status-dropdown tty-popup"
                 data-presence={modelMenuPresence.phase}
                 onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  const buttons = Array.from(
+                    modelMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []
+                  );
+                  if (buttons.length === 0) return;
+                  const idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    buttons[(idx + 1 + buttons.length) % buttons.length]?.focus();
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    buttons[(idx - 1 + buttons.length) % buttons.length]?.focus();
+                  }
+                }}
               >
                 {modelOpt.options.map((choice) => (
                   <button
                     key={choice.value}
                     type="button"
+                    role="menuitemradio"
+                    aria-checked={choice.value === modelOpt.currentValue}
                     className="status-dropdown-item"
                     data-selected={choice.value === modelOpt.currentValue}
                     onClick={() => {
                       onSetConfig('model', choice.value);
                       setOpenDropdown(null);
+                      modelTriggerRef.current?.focus();
                     }}
                   >
                     <span>

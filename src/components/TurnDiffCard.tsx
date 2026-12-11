@@ -10,20 +10,35 @@ export interface ParsedDiffRow {
 }
 
 export function parseUnifiedDiff(diffText: string): ParsedDiffRow[] {
+  const normalized = diffText.replace(/\r\n/g, '\n').replace(/\n$/, '');
+  if (!normalized) return [];
   const rows: ParsedDiffRow[] = [];
   let lineNo = 1;
-  for (const raw of diffText.split('\n')) {
+  for (const raw of normalized.split('\n')) {
     if (
       raw.startsWith('diff --git') ||
       raw.startsWith('index ') ||
       raw.startsWith('--- ') ||
       raw.startsWith('+++ ') ||
+      raw.startsWith('old mode') ||
+      raw.startsWith('new mode') ||
       raw.startsWith('new file mode') ||
       raw.startsWith('deleted file mode') ||
+      raw.startsWith('copy from') ||
+      raw.startsWith('copy to') ||
       raw.startsWith('rename from') ||
       raw.startsWith('rename to') ||
-      raw.startsWith('similarity index')
+      raw.startsWith('similarity index') ||
+      raw.startsWith('dissimilarity index')
     ) {
+      continue;
+    }
+    if (raw.startsWith('Binary files ') || raw.startsWith('GIT binary patch')) {
+      rows.push({ type: 'hunk', ln: '··', sign: '·', code: raw });
+      continue;
+    }
+    if (raw.startsWith('\\ ')) {
+      rows.push({ type: 'hunk', ln: '··', sign: '\\', code: raw.slice(2) });
       continue;
     }
     if (raw.startsWith('@@')) {
@@ -98,6 +113,27 @@ export const TurnDiffCard = React.memo(
     const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
     const [copiedPath, setCopiedPath] = useState<string | null>(null);
     const prevGlobal = useRef(globalExpanded);
+    const feedbackTimerRef = useRef<number | null>(null);
+    const copyTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+      return () => {
+        if (feedbackTimerRef.current !== null) {
+          window.clearTimeout(feedbackTimerRef.current);
+          feedbackTimerRef.current = null;
+        }
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+          copyTimerRef.current = null;
+        }
+      };
+    }, []);
+
+    useEffect(() => {
+      if (!confirmRevertFile) return;
+      const timer = window.setTimeout(() => setConfirmRevertFile(null), 5000);
+      return () => window.clearTimeout(timer);
+    }, [confirmRevertFile]);
 
     useEffect(() => {
       if (globalExpanded !== prevGlobal.current && globalExpanded !== null) {
@@ -108,7 +144,13 @@ export const TurnDiffCard = React.memo(
 
     const flashFeedback = (kind: 'ok' | 'err', text: string) => {
       setFeedback({ kind, text });
-      window.setTimeout(() => setFeedback((cur) => (cur?.text === text ? null : cur)), 3200);
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+      feedbackTimerRef.current = window.setTimeout(() => {
+        feedbackTimerRef.current = null;
+        setFeedback((cur) => (cur?.text === text ? null : cur));
+      }, 3200);
     };
 
     const stagePaths = async (paths: string[], label: string) => {
@@ -165,7 +207,13 @@ export const TurnDiffCard = React.memo(
       try {
         await navigator.clipboard.writeText(file.diff);
         setCopiedPath(file.path);
-        window.setTimeout(() => setCopiedPath((p) => (p === file.path ? null : p)), 1400);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopiedPath((p) => (p === file.path ? null : p));
+        }, 1400);
       } catch {
         /* ignore */
       }
@@ -317,14 +365,26 @@ export const TurnDiffCard = React.memo(
                             +
                           </button>
                           {confirmRevertFile === file.path ? (
-                            <button
-                              type="button"
-                              className="tui-copy-btn turn-diff-danger"
-                              disabled={busyAction !== null}
-                              onClick={() => void revertPaths([file.path])}
-                            >
-                              sure?
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                className="tui-copy-btn turn-diff-danger"
+                                disabled={busyAction !== null}
+                                onClick={() => void revertPaths([file.path])}
+                              >
+                                sure?
+                              </button>
+                              <button
+                                type="button"
+                                className="tui-copy-btn"
+                                disabled={busyAction !== null}
+                                onClick={() => setConfirmRevertFile(null)}
+                                aria-label="Cancel revert"
+                                title="Cancel revert"
+                              >
+                                no
+                              </button>
+                            </>
                           ) : (
                             <button
                               type="button"

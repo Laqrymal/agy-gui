@@ -171,6 +171,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const saveRevision = useRef(0);
   const [settingsError, setSettingsError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  const settingsReadyRef = useRef(false);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [savePulse, setSavePulse] = useState(0);
 
@@ -196,6 +200,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const loadSettings = useCallback(async () => {
     setLoading(true);
+    settingsReadyRef.current = false;
     const revision = saveRevision.current;
     try {
       await saveTail.current;
@@ -206,8 +211,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       confirmedSettings.current = data.settings;
       setSettings(data.settings);
       setSettingsError('');
+      setSettingsLoaded(true);
+      settingsReadyRef.current = true;
     } catch (error) {
       if (revision === saveRevision.current) {
+        settingsReadyRef.current = false;
         setSettingsError(error instanceof Error ? error.message : 'Could not load settings.');
       }
     } finally {
@@ -217,17 +225,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useEffect(() => {
     if (open) {
+      previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setSection(initialSection);
+      setSettingsLoaded(false);
+      settingsReadyRef.current = false;
       void loadSettings();
       setSaveState('idle');
       setSectionTick((n) => n + 1);
+      window.requestAnimationFrame(() => {
+        modalRef.current?.focus({ preventScroll: true });
+      });
+    } else if (previousFocusRef.current) {
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev.isConnected) {
+        prev.focus({ preventScroll: true });
+      }
     }
   }, [open, initialSection, loadSettings]);
 
-  // Keyboard navigation: 1–5 switch categories when not editing an input
+  // Keyboard navigation: Escape closes, Tab stays trapped, 1–6 switch categories when not editing an input
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusables = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const active = document.activeElement;
+          if (e.shiftKey) {
+            if (active === first || active === modalRef.current || !modalRef.current.contains(active)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else if (active === last || !modalRef.current.contains(active)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+        return;
+      }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const idx = Number(e.key) - 1;
@@ -238,10 +286,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, switchSection]);
+  }, [open, onClose, switchSection]);
 
   const persistPatch = useCallback(
     async (patch: Partial<AgySettingsData>) => {
+      const touchesList =
+        'allowList' in patch || 'denyList' in patch || 'trustedWorkspaces' in patch;
+      if (touchesList && !settingsReadyRef.current) {
+        return;
+      }
       const revision = ++saveRevision.current;
       setSettingsError('');
       setSettings((prev) => ({ ...prev, ...patch }));
@@ -272,11 +325,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     []
   );
 
+  const listControlsDisabled = !settingsLoaded || loading || Boolean(settingsError);
+
   const addListItem = (
     key: 'allowList' | 'denyList' | 'trustedWorkspaces',
     raw: string,
     clearFn: () => void
   ) => {
+    if (!settingsReadyRef.current || listControlsDisabled) return;
     const val = raw.trim();
     if (!val) return;
     const curr = settings[key];
@@ -289,6 +345,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const removeListItem = (key: 'allowList' | 'denyList' | 'trustedWorkspaces', val: string) => {
+    if (!settingsReadyRef.current || listControlsDisabled) return;
     void persistPatch({
       [key]: settings[key].filter((item) => item !== val),
     } as Partial<AgySettingsData>);
@@ -317,7 +374,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       aria-modal="true"
       aria-label="Antigravity Settings"
     >
-      <div className="settings-modal tty-popup" data-presence={phase} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={modalRef}
+        tabIndex={-1}
+        className="settings-modal tty-popup"
+        data-presence={phase}
+        onClick={(e) => e.stopPropagation()}
+      >
         <PaneLock />
 
         <div className="settings-header">
@@ -716,6 +779,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <button
                             type="button"
                             className="quiet-link"
+                            disabled={listControlsDisabled}
                             onClick={() => removeListItem('allowList', rule)}
                             aria-label={`Remove ${rule}`}
                           >
@@ -735,10 +799,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="text"
                         className="settings-input"
                         value={newAllowRule}
+                        disabled={listControlsDisabled}
                         onChange={(e) => setNewAllowRule(e.target.value)}
                         placeholder="command(pytest) or command(npm test)"
+                        aria-label="Add command allowlist rule"
                       />
-                      <button type="submit" className="settings-seg-btn" data-active="true">
+                      <button type="submit" className="settings-seg-btn" data-active="true" disabled={listControlsDisabled}>
                         + add
                       </button>
                     </form>
@@ -759,6 +825,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <button
                             type="button"
                             className="quiet-link"
+                            disabled={listControlsDisabled}
                             onClick={() => removeListItem('denyList', rule)}
                             aria-label={`Remove ${rule}`}
                           >
@@ -778,10 +845,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="text"
                         className="settings-input"
                         value={newDenyRule}
+                        disabled={listControlsDisabled}
                         onChange={(e) => setNewDenyRule(e.target.value)}
                         placeholder="command(rm -rf)"
+                        aria-label="Add command denylist rule"
                       />
-                      <button type="submit" className="settings-seg-btn">
+                      <button type="submit" className="settings-seg-btn" disabled={listControlsDisabled}>
                         + block
                       </button>
                     </form>
@@ -796,6 +865,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         type="button"
                         className="quiet-link"
                         data-active="true"
+                        disabled={listControlsDisabled}
                         onClick={() => addListItem('trustedWorkspaces', cwd, () => {})}
                       >
                         + trust {folderLabel(cwd)}
@@ -814,6 +884,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <button
                             type="button"
                             className="quiet-link"
+                            disabled={listControlsDisabled}
                             onClick={() => removeListItem('trustedWorkspaces', ws)}
                             aria-label={`Untrust ${ws}`}
                           >

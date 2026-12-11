@@ -134,6 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [pathError, setPathError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const pathInputRef = useRef<HTMLInputElement | null>(null);
+  const pathFocusTimerRef = useRef<number | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const renameOriginalRef = useRef('');
@@ -609,13 +610,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (pathFocusTimerRef.current !== null) {
+        window.clearTimeout(pathFocusTimerRef.current);
+        pathFocusTimerRef.current = null;
+      }
+    };
+  }, []);
+
   const togglePathEntry = () => {
     setPathError(null);
     setAddingPath((prev) => {
       const next = !prev;
       if (next) {
         setWorkspacesOpen(true);
-        window.setTimeout(() => pathInputRef.current?.focus(), 10);
+        if (pathFocusTimerRef.current !== null) {
+          window.clearTimeout(pathFocusTimerRef.current);
+        }
+        pathFocusTimerRef.current = window.setTimeout(() => {
+          pathFocusTimerRef.current = null;
+          pathInputRef.current?.focus();
+        }, 10);
       }
       return next;
     });
@@ -761,6 +777,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') {
+                    e.preventDefault();
                     e.stopPropagation();
                     setAddingPath(false);
                     setPathError(null);
@@ -790,7 +807,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {workspaces.map((ws) => {
               const norm = normalizeWorkspacePath(ws);
               const isActive = !isStandaloneActive && norm === normalizedActiveCwd;
-              const isPending = norm === pendingCwd;
+              const isPending = Boolean(pendingCwd) && norm === normalizeWorkspacePath(pendingCwd!);
               const count = sessionCountByWs.get(norm) || 0;
               const canDragWs = Boolean(onReorderWorkspaces) && workspaces.length > 1;
               const isDraggingWs = draggingItem?.kind === 'workspace' && draggingItem.id === norm;

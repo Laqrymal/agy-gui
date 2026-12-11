@@ -61,10 +61,10 @@ test('a socket burst retains every chunk when completion and navigation precede 
     }}});
     emit({type:'turn_finished',sessionId:'A',reqId:messages.find(m=>m.type==='prompt').reqId,
       result:{stopReason:'end_turn'}});
-    [...document.querySelectorAll('.session-item')].find(el=>el.textContent.includes('Conversation B')).click();
+    [...document.querySelectorAll('.session-item')].find(el=>el.textContent.includes('Conversation B'))?.querySelector('.session-item-main')?.click();
   }, expected.split(' '));
-  await page.waitForFunction(()=>!document.querySelector('.assistant-markdown'));
-  await page.locator('.session-item').filter({hasText:'Conversation A'}).click();
+  await page.waitForFunction(()=>messages.some(m=>m.type==='session_load' && m.sessionId==='B') && !document.querySelector('.assistant-markdown'));
+  await page.locator('.session-item').filter({hasText:'Conversation A'}).locator('.session-item-main').click();
   const last = page.locator('.assistant-markdown p').last();
   await last.waitFor();
   assert.equal((await last.textContent()).trim(),expected);
@@ -86,14 +86,20 @@ test('response cursor belongs only to the current output of a running turn', asy
   await page.waitForFunction(() => messages.some(m => m.type === 'prompt'));
   assert.equal(await cursor.count(), 0, 'a new turn must not reactivate an older reply');
   await reply('Working');
+  await page.getByText('Working', {exact:true}).waitFor();
+  await cursor.waitFor({state:'visible'});
   assert.equal(await cursor.count(), 1);
   await update({sessionUpdate:'tool_call', toolCallId:'read', name:'read_file', status:'in_progress'});
+  await page.waitForFunction(() => document.querySelectorAll('.stream-cursor').length === 0);
   assert.equal(await cursor.count(), 0, 'no text cursor while a tool is the active row');
   await reply('Final answer');
+  await page.getByText('Final answer', {exact:true}).waitFor();
+  await cursor.waitFor({state:'visible'});
   assert.equal(await cursor.count(), 1);
   await page.evaluate(() => emit({type:'turn_finished',sessionId:'A',
     reqId:messages.find(m=>m.type==='prompt').reqId,result:{stopReason:'end_turn'}}));
   await page.locator('.app-shell[data-streaming=false]').waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('.stream-cursor').length === 0);
   assert.equal(await cursor.count(), 0);
   await reply('Late output');
   await page.getByText('Late output', {exact:true}).waitFor();

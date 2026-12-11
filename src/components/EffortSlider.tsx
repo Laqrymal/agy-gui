@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConfigOptionChoice } from '../types/acp';
 import { DecodeText } from './TerminalWidgets';
 
@@ -24,6 +24,7 @@ export const EffortSlider: React.FC<EffortSliderProps> = ({
   onChange,
   variant = 'compact',
 }) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [snapPulse, setSnapPulse] = useState(0);
@@ -65,7 +66,11 @@ export const EffortSlider: React.FC<EffortSliderProps> = ({
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // synthetic events or unsupported pointer capture
+    }
     setDragging(true);
     commitIndex(indexFromClientX(e.clientX));
   };
@@ -77,8 +82,12 @@ export const EffortSlider: React.FC<EffortSliderProps> = ({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging) return;
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
     }
     setDragging(false);
   };
@@ -99,20 +108,26 @@ export const EffortSlider: React.FC<EffortSliderProps> = ({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaY) < 4 && Math.abs(e.deltaX) < 4) return;
-    e.preventDefault();
-    const dir = (e.deltaY !== 0 ? -e.deltaY : e.deltaX) > 0 ? 1 : -1;
-    commitIndex(activeIdx + dir);
-  };
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) < 4 && Math.abs(e.deltaX) < 4) return;
+      e.preventDefault();
+      const dir = (e.deltaY !== 0 ? -e.deltaY : e.deltaX) > 0 ? 1 : -1;
+      commitIndex(activeIdx + dir);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [activeIdx, commitIndex]);
 
   return (
     <div
+      ref={rootRef}
       className="effort-slider"
       data-variant={variant}
       data-intensity={intensity}
       data-dragging={dragging}
-      onWheel={handleWheel}
       title={`Thinking effort: ${activeOpt.name} (drag, click, scroll, or ←/→)`}
     >
       <div className="effort-slider-main">
@@ -134,6 +149,7 @@ export const EffortSlider: React.FC<EffortSliderProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onLostPointerCapture={() => setDragging(false)}
           onKeyDown={handleKeyDown}
         >
           <span className="effort-rail-bg" aria-hidden="true" />

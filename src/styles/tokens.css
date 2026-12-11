@@ -85,8 +85,8 @@
 
   --theme-fg-primary: #ece9e2;
   --theme-fg-secondary: #a7b0bf;
-  --theme-fg-muted: #6f7a8e;
-  --theme-fg-dim: #4c5566;
+  --theme-fg-muted: #828ea3;
+  --theme-fg-dim: #6f7b8f;
   --fg-inverse: #090a0d;
 
   --accent: #e8844c;
@@ -153,8 +153,8 @@
 
   --theme-fg-primary: #eef4fc;
   --theme-fg-secondary: #9fb2cc;
-  --theme-fg-muted: #667b99;
-  --theme-fg-dim: #42536d;
+  --theme-fg-muted: #7d93b3;
+  --theme-fg-dim: #697f9f;
   --fg-inverse: #06080d;
 
   --accent: #3fe8ff;
@@ -189,7 +189,9 @@
   --grid-dot: rgba(63, 232, 255, 0.04);
   --vignette-edge: rgba(2, 4, 9, 0.44);
 
+  --mode-default: #4af2b8;
   --mode-accept-edits: #ff4d8d;
+  --mode-auto: #3fe8ff;
   --mode-plan: #ffd166;
 
   --syn-keyword: #ff4d8d;
@@ -219,8 +221,8 @@
 
   --theme-fg-primary: #d9f3f0;
   --theme-fg-secondary: #8ab4bd;
-  --theme-fg-muted: #5b8491;
-  --theme-fg-dim: #3a5a66;
+  --theme-fg-muted: #6d9aa8;
+  --theme-fg-dim: #5c8795;
   --fg-inverse: #04090c;
 
   --accent: #3ef2b6;
@@ -255,7 +257,9 @@
   --grid-dot: rgba(62, 242, 182, 0.045);
   --vignette-edge: rgba(0, 6, 8, 0.45);
 
+  --mode-default: #3ef2b6;
   --mode-accept-edits: #a78bfa;
+  --mode-auto: #38e2ff;
   --mode-plan: #fde047;
 
   --syn-keyword: #38e2ff;
@@ -285,8 +289,8 @@
 
   --theme-fg-primary: #14161a;
   --theme-fg-secondary: #3c424d;
-  --theme-fg-muted: #5d6472;
-  --theme-fg-dim: #8a8f9b;
+  --theme-fg-muted: #4f5664;
+  --theme-fg-dim: #616774;
   --fg-inverse: #faf8f3;
 
   --accent: #c8431b;

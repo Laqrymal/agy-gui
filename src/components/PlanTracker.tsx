@@ -3,10 +3,21 @@ import type { PlanEntry } from '../types/acp';
 
 export const PlanTracker = React.memo(({ plan, live = false }: { plan: PlanEntry[]; live?: boolean }) => {
   const done = plan.filter(step => step.status === 'completed').length;
+  const defaultOpen = live && done < plan.length;
+  const [open, setOpen] = React.useState(defaultOpen);
+  const prevDefaultOpen = React.useRef(defaultOpen);
   const list = React.useRef<HTMLOListElement>(null);
   const active = plan.findIndex(step => step.status === 'in_progress');
+
+  React.useEffect(() => {
+    if (defaultOpen !== prevDefaultOpen.current) {
+      prevDefaultOpen.current = defaultOpen;
+      setOpen(defaultOpen);
+    }
+  }, [defaultOpen]);
+
   React.useLayoutEffect(() => {
-    if (!live || !list.current || active < 0) return;
+    if (!live || !open || !list.current || active < 0) return;
     const box = list.current;
     const row = box.children[active] as HTMLElement;
     // Scroll only the checklist, never the conversation the user is reading.
@@ -14,9 +25,15 @@ export const PlanTracker = React.memo(({ plan, live = false }: { plan: PlanEntry
     else if (box.clientHeight && row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) {
       box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
     }
-  }, [live, active]);
+  }, [live, open, active]);
+
   return (
-    <details className="tui-plan-bar" data-live={live} open={live && done < plan.length}>
+    <details
+      className="tui-plan-bar"
+      data-live={live}
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
       <summary className="plan-bar-head tabular">
         <span>Plan</span>
         <span aria-label={`${done} of ${plan.length} steps complete`}>{done}/{plan.length}</span>

@@ -126,7 +126,7 @@ async function readBoardPosts(filePath: string): Promise<SwarmBoardPost[]> {
     return [];
   }
   const lines = raw.split(/\r?\n/);
-  const posts: SwarmBoardPost[] = [];
+  const parsedPosts: Array<Omit<SwarmBoardPost, 'mentions'>> = [];
   for (const line of lines) {
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -143,20 +143,23 @@ async function readBoardPosts(filePath: string): Promise<SwarmBoardPost[]> {
       const time = typeof parsed.time === 'string' ? parsed.time : '';
       const kind = typeof parsed.kind === 'string' ? parsed.kind : 'post';
       const requestId = typeof parsed.request_id === 'string' ? parsed.request_id : undefined;
-      posts.push({
-        seq: Number.isFinite(seq) ? seq : posts.length + 1,
+      parsedPosts.push({
+        seq: Number.isFinite(seq) ? seq : parsedPosts.length + 1,
         agent,
         text,
         time,
         kind,
         requestId,
-        mentions: extractMentions(text),
       });
     } catch {
       // Skip partial trailing line while agy appends to board.jsonl
     }
   }
-  return posts.length > MAX_POSTS ? posts.slice(-MAX_POSTS) : posts;
+  const recent = parsedPosts.length > MAX_POSTS ? parsedPosts.slice(-MAX_POSTS) : parsedPosts;
+  return recent.map((post) => ({
+    ...post,
+    mentions: extractMentions(post.text),
+  }));
 }
 
 export async function readSwarmSnapshot(
@@ -246,16 +249,54 @@ export async function readSwarmSnapshot(
   };
 }
 
+const SWARM_WATCH_FILES = ['swarm.json', 'members.json', 'plan.json', 'board.jsonl'] as const;
+
+async function statSwarmFiles(swarmDir: string): Promise<string> {
+  const parts = await Promise.all(
+    SWARM_WATCH_FILES.map(async (name) => {
+      try {
+        const st = await fs.stat(path.join(swarmDir, name));
+        return `${st.mtimeMs}:${st.size}`;
+      } catch {
+        return '-';
+      }
+    })
+  );
+  return parts.join('|');
+}
+
 function fingerprintSnapshot(snap: SwarmSnapshot | null): string {
   if (!snap) return 'none';
+  const firstPost = snap.posts[0];
   const lastPost = snap.posts[snap.posts.length - 1];
   const memberSig = snap.members
-    .map((m) => `${m.name}:${m.state}:${m.model}:${m.lastReadSeq}:${m.lastPostSeq ?? 0}`)
-    .join(',');
+    .map((m) =>
+      [
+        m.name,
+        m.state,
+        m.phase,
+        m.wakeMode,
+        m.model,
+        m.workspaceMode,
+        m.lastReadSeq,
+        m.waitSince,
+        m.task ?? '',
+        m.lastPostSeq ?? 0,
+        m.lastPostTime ?? '',
+      ].join(':')
+    )
+    .join('\x1f');
   const planSig = snap.plan
-    ? `${snap.plan.goalTitle}|${snap.plan.goalLine}|${snap.plan.threads.length}|${Object.keys(snap.plan.tasks).length}`
+    ? JSON.stringify({
+        goalTitle: snap.plan.goalTitle,
+        goalLine: snap.plan.goalLine,
+        tasks: Object.keys(snap.plan.tasks)
+          .sort()
+          .map((k) => [k, snap.plan!.tasks[k]]),
+        threads: snap.plan.threads,
+      })
     : '';
-  return `${snap.swarmId}|${snap.title}|${snap.posts.length}|${lastPost?.seq ?? 0}|${lastPost?.text.length ?? 0}|${memberSig}|${planSig}`;
+  return `${snap.swarmId}|${snap.title}|${snap.posts.length}|${firstPost?.seq ?? 0}|${lastPost?.seq ?? 0}|${lastPost?.text.length ?? 0}|${lastPost?.time ?? ''}|${memberSig}|${planSig}`;
 }
 
 interface WatchedSession {
@@ -264,6 +305,13 @@ interface WatchedSession {
   fsWatcher: FSWatcher | null;
   debounceTimer: ReturnType<typeof setTimeout> | null;
   lastFingerprint: string;
+  lastStatSig: string;
+  lastSnapshot: SwarmSnapshot | null;
+  hasSnapshot: boolean;
+  refreshInFlight: boolean;
+  refreshPending: boolean;
+  generation: number;
+  pendingForceListeners: Set<(snapshot: SwarmSnapshot | null) => void>;
   subscribers: Set<(snapshot: SwarmSnapshot | null) => void>;
 }
 
@@ -280,23 +328,36 @@ export class SwarmWatchManager {
     sessionId: string,
     listener: (snapshot: SwarmSnapshot | null) => void
   ): () => void {
-    const swarmDir = resolveSwarmDir(sessionId, this.brainRoot);
+    const key = sessionId.trim();
+    const swarmDir = resolveSwarmDir(key, this.brainRoot);
     if (!swarmDir) {
-      queueMicrotask(() => listener(null));
-      return () => {};
+      let active = true;
+      queueMicrotask(() => {
+        if (active) listener(null);
+      });
+      return () => {
+        active = false;
+      };
     }
 
-    let entry = this.watched.get(sessionId);
+    let entry = this.watched.get(key);
     if (!entry) {
       entry = {
-        sessionId,
+        sessionId: key,
         swarmDir,
         fsWatcher: null,
         debounceTimer: null,
         lastFingerprint: '',
+        lastStatSig: '',
+        lastSnapshot: null,
+        hasSnapshot: false,
+        refreshInFlight: false,
+        refreshPending: false,
+        generation: 0,
+        pendingForceListeners: new Set(),
         subscribers: new Set(),
       };
-      this.watched.set(sessionId, entry);
+      this.watched.set(key, entry);
       this.tryAttachFsWatch(entry);
       this.ensurePolling();
     }
@@ -305,12 +366,13 @@ export class SwarmWatchManager {
     void this.refreshEntry(entry, listener);
 
     return () => {
-      const current = this.watched.get(sessionId);
+      const current = this.watched.get(key);
       if (!current) return;
       current.subscribers.delete(listener);
+      current.pendingForceListeners.delete(listener);
       if (current.subscribers.size === 0) {
         this.disposeEntry(current);
-        this.watched.delete(sessionId);
+        this.watched.delete(key);
         if (this.watched.size === 0 && this.pollTimer) {
           clearInterval(this.pollTimer);
           this.pollTimer = null;
@@ -366,29 +428,71 @@ export class SwarmWatchManager {
     forceNotifyListener?: (snapshot: SwarmSnapshot | null) => void
   ): Promise<void> {
     if (this.watched.get(entry.sessionId) !== entry) return;
-    const snap = await readSwarmSnapshot(entry.sessionId, this.brainRoot).catch(() => null);
-    if (this.watched.get(entry.sessionId) !== entry) return;
-    if (snap && !entry.fsWatcher) {
-      this.tryAttachFsWatch(entry);
+    if (forceNotifyListener) {
+      entry.pendingForceListeners.add(forceNotifyListener);
     }
-    const fp = fingerprintSnapshot(snap);
-    if (fp !== entry.lastFingerprint) {
-      entry.lastFingerprint = fp;
-      for (const listener of entry.subscribers) {
-        try {
-          listener(snap);
-        } catch {
-          // ignore listener errors
-        }
-      }
+    if (entry.refreshInFlight) {
+      entry.refreshPending = true;
       return;
     }
-    if (forceNotifyListener && entry.subscribers.has(forceNotifyListener)) {
-      try {
-        forceNotifyListener(snap);
-      } catch {
-        // ignore listener errors
+
+    entry.refreshInFlight = true;
+    try {
+      while (this.watched.get(entry.sessionId) === entry) {
+        entry.refreshPending = false;
+        const gen = ++entry.generation;
+        const forceListeners = Array.from(entry.pendingForceListeners);
+        entry.pendingForceListeners.clear();
+
+        const statSig = await statSwarmFiles(entry.swarmDir);
+        if (this.watched.get(entry.sessionId) !== entry || entry.generation !== gen) break;
+
+        if (entry.hasSnapshot && statSig === entry.lastStatSig) {
+          for (const listener of forceListeners) {
+            if (entry.subscribers.has(listener)) {
+              try {
+                listener(entry.lastSnapshot);
+              } catch {
+                // ignore listener errors
+              }
+            }
+          }
+        } else {
+          const snap = await readSwarmSnapshot(entry.sessionId, this.brainRoot).catch(() => null);
+          if (this.watched.get(entry.sessionId) !== entry || entry.generation !== gen) break;
+          entry.lastStatSig = statSig;
+          entry.lastSnapshot = snap;
+          entry.hasSnapshot = true;
+          if (snap && !entry.fsWatcher) {
+            this.tryAttachFsWatch(entry);
+          }
+          const fp = fingerprintSnapshot(snap);
+          if (fp !== entry.lastFingerprint) {
+            entry.lastFingerprint = fp;
+            for (const listener of entry.subscribers) {
+              try {
+                listener(snap);
+              } catch {
+                // ignore listener errors
+              }
+            }
+          } else {
+            for (const listener of forceListeners) {
+              if (entry.subscribers.has(listener)) {
+                try {
+                  listener(snap);
+                } catch {
+                  // ignore listener errors
+                }
+              }
+            }
+          }
+        }
+
+        if (!entry.refreshPending) break;
       }
+    } finally {
+      entry.refreshInFlight = false;
     }
   }
 

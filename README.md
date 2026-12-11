@@ -31,6 +31,9 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 - **Live Swarm Status Board**
   - Real-time watcher for active `/swarm` sessions (`swarm.json`, `members.json`, `plan.json`, `board.jsonl`), pushing live worker states and posts over WebSocket.
   - Persistent compact status strip docked above the composer while workers are active (auto-hides once all workers are terminated), side-by-side Swarm inspector panel, and full-screen 3-pane board (`Option+S` or `/swarm board`) with member filtering, auto-follow (`f`), and full Markdown/KaTeX post reader.
+- **Animated Skill & Command Pills**
+  - Type `/` anywhere in a message (at the start or mid-sentence after whitespace) to browse every installed skill, workflow command, and local TUI command in a scrollable, color-coded picker.
+  - Selected items render as animated color-coded pills directly inside the send box — **`✦ SKILL`** (violet), **`◈ CMD`** (orange), and **`▪ TUI`** (green) — with CRT ignition/collapse animations when adding or removing via `×` or `Backspace`.
 - **CLI-Compatible Mid-Turn Queueing & Steering**
   - Send follow-up messages while the agent is streaming — queue for the next turn or steer immediately, toggled live with `Option+M` (synced with `~/.gemini/antigravity-cli/settings.json`).
   - Press `ArrowUp` on an empty prompt to pop and edit the last queued message.
@@ -54,7 +57,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 
 ## Install (macOS DMG)
 
-1. Download **`AGY-0.1.3-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
+1. Download **`AGY-0.1.4-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
 2. Open the `.dmg` and drag **`AGY.app`** into **`Applications`**.
 3. **First launch (ad-hoc signed build):** Because this release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS Gatekeeper will quarantine downloaded copies. To open it safely:
    - Run once in Terminal:

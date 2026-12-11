@@ -35,6 +35,10 @@ import {
   type DropPosition,
 } from './data/workspaces';
 import { imageFile, workspaceImageUrl } from './data/chatImages';
+import {
+  classifySlashCommand,
+  extractLeadingSlashCommands,
+} from './data/commands';
 import { createQuoteItem, formatPromptWithQuotes } from './data/quotes';
 import type {
   AttachmentItem,
@@ -43,6 +47,7 @@ import type {
   InspectorTab,
   QueuedMessagePolicy,
   QuoteItem,
+  SlashCommandItem,
   SwarmMemberInfo,
   ThemeId,
   TrayAction,
@@ -70,6 +75,9 @@ function buildCodeFontStack(primary: string): string {
   return `${quoteFont(clean)}, 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace`;
 }
 
+const MAX_TEXT_ATTACHMENT_CHARS = 180_000;
+const MAX_TEXT_ATTACHMENT_BYTES = MAX_TEXT_ATTACHMENT_CHARS * 4;
+
 async function fileToAttachment(file: File): Promise<AttachmentItem> {
   const id = `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const isImage = file.type.startsWith('image/');
@@ -93,14 +101,16 @@ async function fileToAttachment(file: File): Promise<AttachmentItem> {
     };
   }
 
-  const textContent = await file.text();
+  const boundedSlice =
+    file.size > MAX_TEXT_ATTACHMENT_BYTES ? file.slice(0, MAX_TEXT_ATTACHMENT_BYTES) : file;
+  const textContent = (await boundedSlice.text()).slice(0, MAX_TEXT_ATTACHMENT_CHARS);
   return {
     id,
     kind: 'file',
     name: file.name,
     mimeType: file.type || 'text/plain',
     size: file.size,
-    textContent: textContent.slice(0, 180_000),
+    textContent,
   };
 }
 
@@ -165,14 +175,18 @@ export const App: React.FC = () => {
   const leftRailMotion = useSidebarMotion(!sidebarCollapsed, fxLevel === 'off', 310, 250);
   const rightRailMotion = useSidebarMotion(inspectorTab !== null, fxLevel === 'off', 310, 250);
   const lastInspectorTab = useRef<NonNullable<InspectorTab>>('scope');
-  function toggleInspector() {
-    if (inspectorTab === null) {
-      setInspectorTab(lastInspectorTab.current);
-    } else {
-      lastInspectorTab.current = inspectorTab;
-      setInspectorTab(null);
-    }
-  }
+  const toggleInspector = useCallback(() => {
+    setInspectorTab((curr) => {
+      if (curr === null) {
+        return lastInspectorTab.current === 'swarm' && !hasSwarmRef.current
+          ? 'scope'
+          : lastInspectorTab.current;
+      }
+      lastInspectorTab.current = curr;
+      return null;
+    });
+  }, []);
+  const hasSwarmRef = useRef(false);
   const [sculptureAdvanceSignal, setSculptureAdvanceSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -240,10 +254,25 @@ export const App: React.FC = () => {
   const [globalExpanded, setGlobalExpanded] = useState<boolean | null>(null);
 
   const [inputValue, setInputValue] = useState('');
+  const [selectedCommands, setSelectedCommands] = useState<SlashCommandItem[]>([]);
   const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
   const [quotes, setQuotes] = useState<QuoteItem[]>([]);
   const [focusQuoteId, setFocusQuoteId] = useState<string | null>(null);
   const [promptHistory, setPromptHistory] = useState<string[]>([]);
+
+  const handleAddCommand = useCallback((cmd: SlashCommandItem) => {
+    const normalized: SlashCommandItem = { ...cmd, kind: classifySlashCommand(cmd) };
+    setSelectedCommands((prev) =>
+      prev.some((item) => item.name.toLowerCase() === normalized.name.toLowerCase())
+        ? prev
+        : [...prev, normalized],
+    );
+  }, []);
+
+  const handleRemoveCommand = useCallback((name: string) => {
+    const lower = name.toLowerCase();
+    setSelectedCommands((prev) => prev.filter((item) => item.name.toLowerCase() !== lower));
+  }, []);
 
   const handleAddQuote = useCallback((text: string, source?: 'assistant' | 'user') => {
     const clean = text.trim();
@@ -301,6 +330,7 @@ export const App: React.FC = () => {
     return [];
   });
   const sessionOrderDirtyRef = useRef(false);
+  const workspacesDirtyRef = useRef(false);
 
   const [pinsRestored, setPinsRestored] = useState(false);
   const acp = useAcpClient(authGate === 'authenticated', pinsRestored ? workspaces : null, {
@@ -309,6 +339,7 @@ export const App: React.FC = () => {
     includeUntracked: gitPrefs.includeUntracked,
     onTurnFinished: bumpGitRefresh,
   });
+  hasSwarmRef.current = Boolean(acp.swarm);
   const gitBadge = useGitBadge(
     acp.cwd,
     gitPrefs.enabled && gitPrefs.showStatusBarBranch,
@@ -358,10 +389,11 @@ export const App: React.FC = () => {
             }
           }
         }
-        if (!Array.isArray(data.settings.workspaces)) return;
+        if (!Array.isArray(data.settings.workspaces) || workspacesDirtyRef.current) return;
         const fromDisk = data.settings.workspaces.filter((p) => typeof p === 'string' && p.trim());
         if (!fromDisk.length) return;
         setWorkspaces((prev) => {
+          if (workspacesDirtyRef.current) return prev;
           const merged = [...prev];
           for (const ws of fromDisk) {
             const norm = normalizeWorkspacePath(ws);
@@ -403,6 +435,7 @@ export const App: React.FC = () => {
   }, [workspaces, acp.cwd, acp.defaultCwd, acp.standaloneRoot, hideLaunchFolder]);
 
   const persistWorkspaces = useCallback((next: string[]) => {
+    workspacesDirtyRef.current = true;
     setWorkspaces(next);
     try {
       window.localStorage.setItem('agy.workspaces', JSON.stringify(next));
@@ -541,22 +574,42 @@ export const App: React.FC = () => {
     setInspectorTab('scope');
   }, []);
 
+  const {
+    configOptions: acpConfigOptions,
+    setConfigOption: acpSetConfigOption,
+    createNewSession: acpCreateNewSession,
+    forkSession: acpForkSession,
+    reportSystemError: acpReportSystemError,
+    swarm: acpSwarm,
+    wsConnected: acpWsConnected,
+    switchingSession: acpSwitchingSession,
+    acpReady: acpIsReady,
+    sessionId: acpSessionId,
+    isStreaming: acpIsStreaming,
+    enqueuePrompt: acpEnqueuePrompt,
+    sendPrompt: acpSendPrompt,
+    removeQueuedPrompt: acpRemoveQueuedPrompt,
+    popLastQueuedPrompt: acpPopLastQueuedPrompt,
+    selectSession: acpSelectSession,
+    cwd: acpCwd,
+  } = acp;
+
   const cycleExecutionMode = useCallback(() => {
-    const modeOpt = acp.configOptions.find((c) => c.id === 'mode');
+    const modeOpt = acpConfigOptions.find((c) => c.id === 'mode');
     const available = modeOpt?.options.map((o) => o.value) || MODE_ORDER;
     if (!available.length) return;
     const idx = available.indexOf(currentMode);
     const next = available[(idx + 1) % available.length];
-    acp.setConfigOption('mode', next);
+    acpSetConfigOption('mode', next);
     setModeSweepKey((k) => k + 1);
-  }, [acp, currentMode]);
+  }, [acpConfigOptions, acpSetConfigOption, currentMode]);
 
   const handleSetConfig = useCallback(
     (configId: string, value: string) => {
-      acp.setConfigOption(configId, value);
+      acpSetConfigOption(configId, value);
       if (configId === 'mode') setModeSweepKey((k) => k + 1);
     },
-    [acp]
+    [acpSetConfigOption]
   );
 
   const toggleAllFolds = useCallback(() => {
@@ -613,10 +666,28 @@ export const App: React.FC = () => {
   const handleAddFiles = useCallback(async (files: FileList | File[]) => {
     const list = Array.from(files);
     if (!list.length) return;
-    const converted = await Promise.all(list.map(fileToAttachment));
-    setAttachments((prev) => [...prev, ...converted]);
-    textareaRef.current?.focus();
-  }, []);
+    const settled = await Promise.allSettled(list.map(fileToAttachment));
+    const converted: AttachmentItem[] = [];
+    let failedCount = 0;
+    for (const outcome of settled) {
+      if (outcome.status === 'fulfilled') {
+        converted.push(outcome.value);
+      } else {
+        failedCount += 1;
+      }
+    }
+    if (converted.length > 0) {
+      setAttachments((prev) => [...prev, ...converted]);
+      textareaRef.current?.focus();
+    }
+    if (failedCount > 0) {
+      acpReportSystemError(
+        failedCount === 1
+          ? 'Could not read 1 dropped item (folders cannot be attached directly).'
+          : `Could not read ${failedCount} dropped items (folders cannot be attached directly).`
+      );
+    }
+  }, [acpReportSystemError]);
 
   const handleAttachWorkspaceFile = useCallback(async (file: WorkspaceFileEntry) => {
     try {
@@ -649,7 +720,7 @@ export const App: React.FC = () => {
       const argLower = arg.toLowerCase();
 
       const matchOption = (configId: string, query: string) => {
-        const opt = acp.configOptions.find((c) => c.id === configId);
+        const opt = acpConfigOptions.find((c) => c.id === configId);
         if (!opt || !query) return null;
         return (
           opt.options.find(
@@ -694,15 +765,15 @@ export const App: React.FC = () => {
             cycleExecutionMode();
             return true;
           }
-          const available = acp.configOptions.find((c) => c.id === 'mode')?.options.map((o) => o.value) ?? MODE_ORDER;
+          const available = acpConfigOptions.find((c) => c.id === 'mode')?.options.map((o) => o.value) ?? MODE_ORDER;
           const matched = available.find((value) => value.toLowerCase() === argLower);
           if (matched) handleSetConfig('mode', matched);
-          else acp.reportSystemError(`Unknown mode "${arg}". Valid modes: ${available.join(', ')}.`);
+          else acpReportSystemError(`Unknown mode "${arg}". Valid modes: ${available.join(', ')}.`);
           return true;
         }
         case 'new':
         case 'clear':
-          acp.createNewSession();
+          acpCreateNewSession();
           return true;
         case 'resume':
         case 'switch':
@@ -712,7 +783,7 @@ export const App: React.FC = () => {
           setPaletteOpen(true);
           return true;
         case 'fork':
-          acp.forkSession();
+          acpForkSession();
           return true;
         case 'git':
         case 'diff':
@@ -830,19 +901,19 @@ export const App: React.FC = () => {
           return true;
         case 'swarm': {
           if (argLower === 'board') {
-            if (acp.swarm) {
+            if (acpSwarm) {
               setSwarmBoardFocusSeq(null);
               setSwarmBoardOpen(true);
             } else {
-              acp.reportSystemError('No active swarm in this session. Start one with /swarm <goal>.');
+              acpReportSystemError('No active swarm in this session. Start one with /swarm <goal>.');
             }
             return true;
           }
           if (argLower === 'panel') {
-            if (acp.swarm) {
+            if (acpSwarm) {
               setInspectorTab('swarm');
             } else {
-              acp.reportSystemError('No active swarm in this session. Start one with /swarm <goal>.');
+              acpReportSystemError('No active swarm in this session. Start one with /swarm <goal>.');
             }
             return true;
           }
@@ -853,11 +924,16 @@ export const App: React.FC = () => {
       }
     },
     [
-      acp,
+      acpConfigOptions,
+      acpCreateNewSession,
+      acpForkSession,
+      acpReportSystemError,
+      acpSwarm,
       cycleExecutionMode,
       cycleFx,
       cycleSculpture,
       cycleTheme,
+      gitPrefs.enabled,
       handleAddWorkspaceByPath,
       handlePickFolder,
       handleSetConfig,
@@ -888,69 +964,93 @@ export const App: React.FC = () => {
 
   const handleSubmit = useCallback(
     (overrideText?: string, overrideAttachments?: AttachmentItem[]): boolean => {
-      if (!acp.wsConnected || acp.switchingSession || !acp.acpReady || !acp.sessionId) return false;
+      if (!acpWsConnected || acpSwitchingSession || !acpIsReady || !acpSessionId) return false;
       const isOverride = overrideText !== undefined || overrideAttachments !== undefined;
-      const rawText = (overrideText ?? inputValue).trim();
+      const commandPrefix = isOverride ? '' : selectedCommands.map((c) => `/${c.name}`).join(' ');
+      const rawText = isOverride
+        ? (overrideText ?? '').trim()
+        : [commandPrefix, inputValue.trim()].filter(Boolean).join(' ');
       const text = isOverride ? rawText : formatPromptWithQuotes(quotes, rawText);
       const sendAtts = isOverride ? (overrideAttachments ?? []) : attachments;
       if (!text && sendAtts.length === 0) return false;
 
-      if (isOverride || quotes.length === 0) {
+      if (isOverride || (quotes.length === 0 && selectedCommands.length <= 1)) {
         const localMatch = /^\/([a-z-]+)(?:\s+([\s\S]+))?$/i.exec(text);
         if (localMatch && executeLocalCommand(localMatch[1], localMatch[2])) {
-          if (!isOverride) setInputValue('');
+          if (!isOverride) {
+            setInputValue('');
+            setSelectedCommands([]);
+          }
           return false;
         }
       }
 
-      const accepted = acp.isStreaming
-        ? acp.enqueuePrompt(text, sendAtts, queuedPolicy)
-        : acp.sendPrompt(text, sendAtts);
+      const accepted = acpIsStreaming
+        ? acpEnqueuePrompt(text, sendAtts, queuedPolicy)
+        : acpSendPrompt(text, sendAtts);
       if (!accepted) return false;
       if (text) {
         setPromptHistory((prev) => [...prev.slice(-49), text]);
       }
       if (!isOverride) {
         setInputValue('');
+        setSelectedCommands([]);
         setAttachments([]);
         setQuotes([]);
         setFocusQuoteId(null);
       }
       return true;
     },
-    [acp, attachments, executeLocalCommand, inputValue, queuedPolicy, quotes]
+    [
+      acpEnqueuePrompt,
+      acpIsReady,
+      acpIsStreaming,
+      acpSendPrompt,
+      acpSessionId,
+      acpSwitchingSession,
+      acpWsConnected,
+      attachments,
+      executeLocalCommand,
+      inputValue,
+      queuedPolicy,
+      quotes,
+      selectedCommands,
+    ]
   );
 
+  const acpCommands = acp.commands;
   const handleEditPrompt = useCallback((text: string, atts?: AttachmentItem[]) => {
-    setInputValue(text);
+    const { extracted, remainder } = extractLeadingSlashCommands(text, acpCommands);
+    setSelectedCommands(extracted);
+    setInputValue(remainder);
     setAttachments(atts ? [...atts] : []);
     window.setTimeout(() => {
       const el = textareaRef.current;
       if (!el) return;
       el.focus();
-      el.setSelectionRange(text.length, text.length);
+      el.setSelectionRange(remainder.length, remainder.length);
     }, 10);
-  }, []);
+  }, [acpCommands]);
 
   const handleEditQueuedPrompt = useCallback((itemId: string) => {
-    const removed = acp.removeQueuedPrompt(itemId);
+    const removed = acpRemoveQueuedPrompt(itemId);
     if (!removed) return;
     handleEditPrompt(removed.text, removed.attachments);
-  }, [acp, handleEditPrompt]);
+  }, [acpRemoveQueuedPrompt, handleEditPrompt]);
 
   const handlePopLastQueuedPrompt = useCallback((): boolean => {
-    const popped = acp.popLastQueuedPrompt();
+    const popped = acpPopLastQueuedPrompt();
     if (!popped) return false;
     handleEditPrompt(popped.text, popped.attachments);
     return true;
-  }, [acp, handleEditPrompt]);
+  }, [acpPopLastQueuedPrompt, handleEditPrompt]);
 
   const handleResendPrompt = useCallback(
     (text: string, atts?: AttachmentItem[]) => {
-      if (acp.isStreaming) return;
+      if (acpIsStreaming) return;
       handleSubmit(text, atts ?? []);
     },
-    [acp.isStreaming, handleSubmit]
+    [acpIsStreaming, handleSubmit]
   );
 
   const mergedPromptHistory = useMemo(() => {
@@ -968,103 +1068,111 @@ export const App: React.FC = () => {
   }, [acp.entries, promptHistory]);
 
   const openSwarmBoard = useCallback((focusSeq?: number) => {
-    if (!acp.swarm) return;
+    if (!acpSwarm) return;
     setSwarmBoardFocusSeq(focusSeq ?? null);
     setSwarmBoardOpen(true);
-  }, [acp.swarm]);
+  }, [acpSwarm]);
 
   const handleOpenSwarmMember = useCallback((member: SwarmMemberInfo) => {
     if (!member.conversationId) return;
     setSwarmBoardOpen(false);
-    acp.selectSession({
+    acpSelectSession({
       sessionId: member.conversationId,
-      cwd: acp.cwd,
+      cwd: acpCwd,
       title: `@${member.name}`,
       updatedAt: new Date().toISOString(),
     });
-  }, [acp]);
+  }, [acpCwd, acpSelectSession]);
 
   useEffect(() => {
-    if (!acp.swarm) {
-      setSwarmBoardOpen(false);
-      setSwarmBoardFocusSeq(null);
-      setInspectorTab((curr) => (curr === 'swarm' ? 'scope' : curr));
+    if (!acpSwarm) {
+      if (lastInspectorTab.current === 'swarm') {
+        lastInspectorTab.current = 'scope';
+      }
+      if (!acpSwitchingSession) {
+        setSwarmBoardOpen(false);
+        setSwarmBoardFocusSeq(null);
+        setInspectorTab((curr) => (curr === 'swarm' ? 'scope' : curr));
+      }
     }
-  }, [acp.swarm]);
+  }, [acpSwarm, acpSwitchingSession]);
+
+  const keyDownHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyDownHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
+    if (lightboxImage?.thumbnail && !settingsOpen && !paletteOpen && !swarmBoardOpen &&
+        !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      const next = adjacentChatImage(lightboxImage.thumbnail, e.key === 'ArrowLeft' ? -1 : 1);
+      if (next) previewChatImage(next);
+      return;
+    }
+    if (e.metaKey && e.key === ',') {
+      e.preventDefault();
+      setSettingsOpen((v) => !v);
+      return;
+    }
+    if (e.metaKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      setPaletteOpen((v) => !v);
+      return;
+    }
+    if (e.metaKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      setSidebarCollapsed((v) => !v);
+      return;
+    }
+    if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      toggleAllFolds();
+      return;
+    }
+    if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      setInspectorTab((curr) => (curr === 'diff' ? 'scope' : 'diff'));
+      return;
+    }
+    if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      textareaRef.current?.focus();
+      return;
+    }
+    if (e.altKey && !e.metaKey && !e.ctrlKey && (e.code === 'KeyM' || e.key.toLowerCase() === 'm')) {
+      e.preventDefault();
+      toggleQueuedPolicy();
+      return;
+    }
+    if (e.altKey && !e.metaKey && !e.ctrlKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's')) {
+      if (acpSwarm) {
+        e.preventDefault();
+        setSwarmBoardFocusSeq(null);
+        setSwarmBoardOpen((v) => !v);
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (lightboxImage) {
+        setLightboxImage(null);
+      } else if (swarmBoardOpen) {
+        setSwarmBoardOpen(false);
+      } else if (settingsOpen) {
+        setSettingsOpen(false);
+      } else if (paletteOpen) {
+        setPaletteOpen(false);
+      } else if (acpIsStreaming) {
+        acp.cancelTurn();
+      } else if (inspectorTab && inspectorTab !== 'scope') {
+        setInspectorTab('scope');
+      }
+    }
+  };
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (lightboxImage?.thumbnail && !settingsOpen && !paletteOpen && !swarmBoardOpen &&
-          !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
-          (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-        e.preventDefault();
-        const next = adjacentChatImage(lightboxImage.thumbnail, e.key === 'ArrowLeft' ? -1 : 1);
-        if (next) previewChatImage(next);
-        return;
-      }
-      if (e.metaKey && e.key === ',') {
-        e.preventDefault();
-        setSettingsOpen((v) => !v);
-        return;
-      }
-      if (e.metaKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setPaletteOpen((v) => !v);
-        return;
-      }
-      if (e.metaKey && e.key.toLowerCase() === 'b') {
-        e.preventDefault();
-        setSidebarCollapsed((v) => !v);
-        return;
-      }
-      if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'o') {
-        e.preventDefault();
-        toggleAllFolds();
-        return;
-      }
-      if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'r') {
-        e.preventDefault();
-        setInspectorTab((curr) => (curr === 'diff' ? 'scope' : 'diff'));
-        return;
-      }
-      if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'l') {
-        e.preventDefault();
-        textareaRef.current?.focus();
-        return;
-      }
-      if (e.altKey && !e.metaKey && !e.ctrlKey && (e.code === 'KeyM' || e.key.toLowerCase() === 'm')) {
-        e.preventDefault();
-        toggleQueuedPolicy();
-        return;
-      }
-      if (e.altKey && !e.metaKey && !e.ctrlKey && (e.code === 'KeyS' || e.key.toLowerCase() === 's')) {
-        if (acp.swarm) {
-          e.preventDefault();
-          setSwarmBoardFocusSeq(null);
-          setSwarmBoardOpen((v) => !v);
-        }
-        return;
-      }
-      if (e.key === 'Escape') {
-        if (lightboxImage) {
-          setLightboxImage(null);
-        } else if (swarmBoardOpen) {
-          setSwarmBoardOpen(false);
-        } else if (settingsOpen) {
-          setSettingsOpen(false);
-        } else if (paletteOpen) {
-          setPaletteOpen(false);
-        } else if (acp.isStreaming) {
-          acp.cancelTurn();
-        } else if (inspectorTab && inspectorTab !== 'scope') {
-          setInspectorTab('scope');
-        }
-      }
-    };
-
+    const onKeyDown = (e: KeyboardEvent) => keyDownHandlerRef.current(e);
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [acp, inspectorTab, lightboxImage, paletteOpen, previewChatImage, settingsOpen, swarmBoardOpen, toggleAllFolds, toggleQueuedPolicy]);
+  }, []);
 
   const handleDragEnter = (e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes('Files')) return;
@@ -1344,6 +1452,9 @@ export const App: React.FC = () => {
             onCycleMode={cycleExecutionMode}
             modeSweepKey={modeSweepKey}
             commands={acp.commands}
+            selectedCommands={selectedCommands}
+            onAddCommand={handleAddCommand}
+            onRemoveCommand={handleRemoveCommand}
             onExecuteLocalCommand={executeLocalCommand}
             usage={acp.usage}
             tokenRate={tokenRate}

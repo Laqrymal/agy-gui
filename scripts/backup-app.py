@@ -14,11 +14,19 @@ def backup(project):
         return
 
     contents = live / "Contents"
-    with (contents / "Info.plist").open("rb") as stream:
-        info = plistlib.load(stream)
-    if (info.get("CFBundleIdentifier") != "com.local.agy-tui"
+    try:
+        with (contents / "Info.plist").open("rb") as stream:
+            info = plistlib.load(stream)
+    except (OSError, plistlib.InvalidFileException, ValueError) as exc:
+        raise SystemExit(
+            f"Incomplete or unreadable AGY release ({exc}). Keeping the previous backup."
+        ) from None
+    if (not isinstance(info, dict)
+            or info.get("CFBundleIdentifier") != "com.local.agy-tui"
             or not os.access(contents / "MacOS/AGY", os.X_OK)
-            or not (contents / "Resources/app/dist/index.html").is_file()):
+            or not (contents / "Resources/app/dist/index.html").is_file()
+            or not (contents / "Resources/app/dist-server/server/index.js").is_file()
+            or not (contents / "Resources/app/electron/main.mjs").is_file()):
         raise SystemExit("Incomplete AGY release. Keeping the previous backup.")
 
     latest = project / "backups/latest/AGY.app"

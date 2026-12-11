@@ -16,6 +16,9 @@ interface ResizeHandleProps {
   onActiveChange?: (axis: 'x' | 'y' | null) => void;
   /** Render inside a 0-size flex anchor (true for flex siblings, false when positioned inside an edge container). */
   anchored?: boolean;
+  /** Optional ARIA value range metadata for assistive technologies. */
+  valueMin?: number;
+  valueMax?: number;
 }
 
 export const ResizeHandle: React.FC<ResizeHandleProps> = ({
@@ -28,9 +31,16 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
   keyboardSign = 1,
   onActiveChange,
   anchored = true,
+  valueMin = 0,
+  valueMax = 1000,
 }) => {
   const [active, setActive] = useState(false);
+  const [ariaNow, setAriaNow] = useState<number>(0);
   const cleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    setAriaNow(Math.round(getStartSize() || 0));
+  }, [getStartSize]);
 
   useEffect(() => {
     return () => {
@@ -45,8 +55,12 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
       e.preventDefault();
       e.stopPropagation();
 
+      // Clean up any stale in-flight drag before starting a new one.
+      cleanupRef.current?.();
+
       const startPos = axis === 'x' ? e.clientX : e.clientY;
       const startSize = getStartSize();
+      setAriaNow(Math.round(startSize || 0));
       setActive(true);
       onActiveChange?.(axis);
 
@@ -58,15 +72,23 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
         // synthetic events in tests may not have an active pointer capture target
       }
 
+      let finished = false;
       const onMove = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
         const curr = axis === 'x' ? ev.clientX : ev.clientY;
-        onResize(startSize, curr - startPos);
+        const delta = curr - startPos;
+        onResize(startSize, delta);
+        setAriaNow(Math.round(getStartSize() || startSize));
       };
 
       const finish = () => {
+        if (finished) return;
+        finished = true;
         window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
+        window.removeEventListener('pointerup', onPointerEnd);
+        window.removeEventListener('pointercancel', onPointerEnd);
+        window.removeEventListener('blur', finish);
+        target.removeEventListener('lostpointercapture', finish);
         try {
           if (target.hasPointerCapture(pointerId)) {
             target.releasePointerCapture(pointerId);
@@ -79,10 +101,17 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
         onActiveChange?.(null);
       };
 
+      const onPointerEnd = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointerId) return;
+        finish();
+      };
+
       cleanupRef.current = finish;
       window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', finish);
-      window.addEventListener('pointercancel', finish);
+      window.addEventListener('pointerup', onPointerEnd);
+      window.addEventListener('pointercancel', onPointerEnd);
+      window.addEventListener('blur', finish);
+      target.addEventListener('lostpointercapture', finish);
     },
     [axis, getStartSize, onActiveChange, onResize]
   );
@@ -93,23 +122,28 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
       if (e.key === 'Home' || e.key === '0') {
         e.preventDefault();
         onReset();
+        window.requestAnimationFrame(() => setAriaNow(Math.round(getStartSize() || 0)));
         return;
       }
       if (axis === 'x') {
         if (e.key === 'ArrowRight') {
           e.preventDefault();
           onResize(getStartSize(), step * keyboardSign);
+          window.requestAnimationFrame(() => setAriaNow(Math.round(getStartSize() || 0)));
         } else if (e.key === 'ArrowLeft') {
           e.preventDefault();
           onResize(getStartSize(), -step * keyboardSign);
+          window.requestAnimationFrame(() => setAriaNow(Math.round(getStartSize() || 0)));
         }
       } else {
         if (e.key === 'ArrowDown') {
           e.preventDefault();
           onResize(getStartSize(), step * keyboardSign);
+          window.requestAnimationFrame(() => setAriaNow(Math.round(getStartSize() || 0)));
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
           onResize(getStartSize(), -step * keyboardSign);
+          window.requestAnimationFrame(() => setAriaNow(Math.round(getStartSize() || 0)));
         }
       }
     },
@@ -123,6 +157,9 @@ export const ResizeHandle: React.FC<ResizeHandleProps> = ({
       tabIndex={0}
       aria-label={label}
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
+      aria-valuemin={valueMin}
+      aria-valuemax={valueMax}
+      aria-valuenow={ariaNow}
       data-axis={axis}
       data-edge={edge}
       data-active={active || undefined}

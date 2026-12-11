@@ -108,10 +108,29 @@ export const Transcript: React.FC<TranscriptProps> = ({
   const lastPinnedTop = useRef(0);
   const [stickToBottom, setStickToBottom] = useState(true);
   const jumpAnchor = useRef<HTMLElement | null>(null);
+  const jumpScrollTop = useRef<number | null>(null);
+  const userScrolledAfterJump = useRef(false);
   const [jumpedPrompt, setJumpedPrompt] = useState<string>();
   const readingPositions = useRef(new Map<string, ReadingPosition>());
   const restoring = useRef<ReadingPosition | null>(null);
-  const releaseRestore = () => { restoring.current = null; };
+  const releaseRestore = () => {
+    restoring.current = null;
+    userScrolledAfterJump.current = true;
+  };
+  const handleWheelCapture = (event: React.WheelEvent<HTMLDivElement>) => {
+    releaseRestore();
+    if (event.deltaY > 0 && jumpAnchor.current) {
+      const el = scrollRef.current;
+      if (el && el.scrollHeight - el.clientHeight - el.scrollTop <= scrollRoundingPx) {
+        jumpAnchor.current = null;
+        jumpScrollTop.current = null;
+        userScrolledAfterJump.current = false;
+        setJumpedPrompt(undefined);
+        syncFollowPosition(el);
+        setSelectionPill((prev) => (prev ? null : prev));
+      }
+    }
+  };
   const attachScrollport = useCallback((el: HTMLDivElement | null) => {
     scrollRef.current = el;
     if (!el) return;
@@ -145,6 +164,8 @@ export const Transcript: React.FC<TranscriptProps> = ({
     el.scrollTop = el.scrollHeight;
     lastPinnedTop.current = el.scrollTop;
     jumpAnchor.current = null;
+    jumpScrollTop.current = null;
+    userScrolledAfterJump.current = false;
     follow.current = true;
     setJumpedPrompt(undefined);
     setStickToBottom(true);
@@ -172,6 +193,8 @@ export const Transcript: React.FC<TranscriptProps> = ({
         ? el.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(saved.promptId)}"]`) : null;
       setJumpedPrompt(jumpAnchor.current?.dataset.promptId);
       restoreReadingPosition(el, saved);
+      jumpScrollTop.current = el.scrollTop;
+      userScrolledAfterJump.current = false;
     } else {
       scrollToBottom();
     }
@@ -196,16 +219,25 @@ export const Transcript: React.FC<TranscriptProps> = ({
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el || restoring.current) return;
+    setSelectionPill((prev) => (prev ? null : prev));
     if (jumpAnchor.current) {
-      // A direct jump near the bottom still means "read this prompt", not follow new output.
+      // A direct jump near the bottom still means "read this prompt", not follow new output —
+      // unless the user actively scrolls back to the bottom or scrolls the anchor out of view.
       const target = jumpAnchor.current.getBoundingClientRect();
       const port = el.getBoundingClientRect();
-      if (target.bottom > port.top && target.top < port.bottom) return;
+      const visible = target.bottom > port.top && target.top < port.bottom;
+      const atEnd = el.scrollHeight - el.clientHeight - el.scrollTop <= scrollRoundingPx;
+      const scrolledToBottom =
+        atEnd &&
+        (userScrolledAfterJump.current ||
+          (jumpScrollTop.current !== null && el.scrollTop > jumpScrollTop.current + 2));
+      if (visible && !scrolledToBottom) return;
       jumpAnchor.current = null;
+      jumpScrollTop.current = null;
+      userScrolledAfterJump.current = false;
       setJumpedPrompt(undefined);
     }
     syncFollowPosition(el);
-    setSelectionPill((prev) => (prev ? null : prev));
   };
 
   const detectSelectionSource = (node: Node | null): 'assistant' | 'user' | undefined => {
@@ -359,8 +391,10 @@ export const Transcript: React.FC<TranscriptProps> = ({
     restoring.current = null;
     follow.current = false;
     jumpAnchor.current = target;
+    userScrolledAfterJump.current = false;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
+    jumpScrollTop.current = port.scrollTop;
     setJumpedPrompt(id);
     setStickToBottom(false);
   }, []);
@@ -555,7 +589,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
 
   const quotePillPresence = usePresence(Boolean(selectionPill), 105, 130);
   const shownPill = useRetainedValue(selectionPill, quotePillPresence.mounted);
-  const jumpBtnPresence = usePresence(!stickToBottom && entries.length > 0, 115, 140);
+  const jumpBtnPresence = usePresence(!loadingSession && !stickToBottom && entries.length > 0, 115, 140);
 
   return (
     <ChatImageContext.Provider value={imageContext}>
@@ -571,7 +605,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
         )}
         <div key={`scroll:${sessionId}`} ref={attachScrollport} className="transcript-scroll" data-workspace-path={cwd}
           onScroll={handleScroll} onMouseUp={refreshSelectionPill}
-          onWheelCapture={releaseRestore} onPointerDownCapture={releaseRestore}
+          onWheelCapture={handleWheelCapture} onPointerDownCapture={releaseRestore}
           onKeyDownCapture={releaseRestore}>
           <div className="transcript-inner tty-session-redraw">
             {entries.length === 0 ? (
@@ -698,18 +732,18 @@ export const Transcript: React.FC<TranscriptProps> = ({
             </button>
           </div>
         )}
-      </div>
 
-      {jumpBtnPresence.mounted && (
-        <button
-          type="button"
-          className="jump-bottom-btn tty-popup"
-          data-presence={jumpBtnPresence.phase}
-          onClick={scrollToBottom}
-        >
-          <span>↓ LATEST</span>
-        </button>
-      )}
+        {jumpBtnPresence.mounted && (
+          <button
+            type="button"
+            className="jump-bottom-btn tty-popup"
+            data-presence={jumpBtnPresence.phase}
+            onClick={scrollToBottom}
+          >
+            <span>↓ LATEST</span>
+          </button>
+        )}
+      </div>
     </ChatImageContext.Provider>
   );
 };

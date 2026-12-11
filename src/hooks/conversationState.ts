@@ -1,4 +1,4 @@
-import { DEFAULT_ACP_COMMANDS, DEFAULT_CONFIG_OPTIONS } from '../data/commands';
+import { DEFAULT_ACP_COMMANDS, DEFAULT_CONFIG_OPTIONS, classifySlashCommand } from '../data/commands';
 import { pickThinkingVerb, type ThinkingVerb } from '../data/thinkingVerbs';
 import { embeddedImage } from '../data/chatImages';
 import type {
@@ -107,6 +107,7 @@ export interface Conversation {
   commands: SlashCommandItem[];
   turn: number | null;
   startedAt: number | null;
+  updatedAt: number;
   cancelling: boolean;
   verb: ThinkingVerb;
   activity: string;
@@ -116,7 +117,7 @@ export function conversation(id: string, cwd: string, title: string): Conversati
   return {
     id, cwd, title, entries: [], plan: [], usage: { used: 0, size: 1_048_576 },
     config: DEFAULT_CONFIG_OPTIONS, commands: DEFAULT_ACP_COMMANDS, turn: null, startedAt: null,
-    cancelling: false, verb: INITIAL_VERB, activity: INITIAL_VERB.active + '…'
+    updatedAt: Date.now(), cancelling: false, verb: INITIAL_VERB, activity: INITIAL_VERB.active + '…'
   };
 }
 
@@ -130,22 +131,75 @@ export function finishThinking(entries: TranscriptEntry[]): TranscriptEntry[] {
     : entry);
 }
 
+// Close any open streaming assistant text segment before a non-assistant entry
+// (tool call, thought, plan, image, permission, notice, etc.) begins.
+export function finishAssistant(entries: TranscriptEntry[]): TranscriptEntry[] {
+  if (!entries.some(entry => entry.kind === 'assistant' && entry.streaming)) return entries;
+  const completedAt = Date.now();
+  return entries.map(entry => entry.kind === 'assistant' && entry.streaming
+    ? { ...entry, streaming: false, completedAt: entry.completedAt ?? completedAt }
+    : entry);
+}
+
+export function finishStreamingEntries(entries: TranscriptEntry[]): TranscriptEntry[] {
+  if (!entries.some(entry => (entry.kind === 'thought' || entry.kind === 'assistant') && entry.streaming)) {
+    return entries;
+  }
+  const completedAt = Date.now();
+  return entries.map(entry =>
+    (entry.kind === 'thought' || entry.kind === 'assistant') && entry.streaming
+      ? { ...entry, streaming: false, completedAt: entry.completedAt ?? completedAt }
+      : entry
+  );
+}
+
 export function finishTurn(view: Conversation, result: { stopReason?: string; usage?: TurnUsage } = {}): Conversation {
+  const now = Date.now();
+  const baseEntries = finishThinking(view.entries);
+  let lastUserIdx = -1;
+  for (let i = baseEntries.length - 1; i >= 0; i--) {
+    if (baseEntries[i].kind === 'user') {
+      lastUserIdx = i;
+      break;
+    }
+  }
+  let finalAssistantIdx = -1;
+  for (let i = baseEntries.length - 1; i > lastUserIdx; i--) {
+    if (baseEntries[i].kind === 'assistant') {
+      finalAssistantIdx = i;
+      break;
+    }
+  }
   return {
-    ...view, turn: null, cancelling: false, startedAt: null,
-    entries: finishThinking(view.entries).map((entry, i) => {
-      if (entry.kind === 'assistant' && (entry.streaming || i === view.entries.length - 1))
-        return {
-          ...entry, streaming: false, completedAt: entry.completedAt ?? Date.now(),
-          usage: result.usage ?? entry.usage, stopReason: result.stopReason ?? entry.stopReason
-        };
-      if (entry.kind === 'permission' && !entry.permission.resolved && result.stopReason === 'cancelled')
+    ...view, turn: null, cancelling: false, startedAt: null, updatedAt: now,
+    entries: baseEntries.map((entry, i) => {
+      if (entry.kind === 'assistant') {
+        if (i === finalAssistantIdx) {
+          return {
+            ...entry,
+            streaming: false,
+            completedAt: entry.completedAt ?? now,
+            usage: result.usage ?? entry.usage,
+            stopReason: result.stopReason ?? entry.stopReason,
+          };
+        }
+        if (entry.streaming) {
+          return {
+            ...entry,
+            streaming: false,
+            completedAt: entry.completedAt ?? now,
+          };
+        }
+        return entry;
+      }
+      if (entry.kind === 'permission' && !entry.permission.resolved) {
         return {
           ...entry, permission: {
             ...entry.permission,
             resolved: { optionId: '', optionName: 'Cancelled', cancelled: true }
           }
         };
+      }
       if (
         entry.kind === 'tool' &&
         (entry.tool.status === 'in_progress' || entry.tool.status === 'pending')
@@ -155,7 +209,7 @@ export function finishTurn(view: Conversation, result: { stopReason?: string; us
           tool: {
             ...entry.tool,
             status: 'unconfirmed',
-            completedAt: entry.tool.completedAt ?? Date.now(),
+            completedAt: entry.tool.completedAt ?? now,
           },
         };
       }
@@ -176,7 +230,7 @@ function readPlan(raw: unknown, textKey: 'content' | 'title'): PlanEntry[] | und
 }
 
 function applyPlan(view: Conversation, steps: PlanEntry[]): Conversation {
-  const entries = finishThinking(view.entries).slice();
+  const entries = finishStreamingEntries(view.entries).slice();
   const index = entries.findLastIndex(e => e.kind === 'plan' || e.kind === 'user');
   const existing = entries[index];
   if (existing?.kind === 'plan') {
@@ -202,6 +256,7 @@ export function applyUpdate(view: Conversation, params: Record<string, unknown>)
         name: c.name,
         description: c.description || '',
         source: 'acp' as const,
+        kind: classifySlashCommand({ name: c.name, source: 'acp' }),
       })
     );
     return { ...view, commands: cmds };
@@ -240,7 +295,7 @@ export function applyUpdate(view: Conversation, params: Record<string, unknown>)
         attachments: attachment ? [...(last.attachments ?? []), attachment] : last.attachments };
       return { ...view, entries };
     }
-    return { ...view, plan: [], entries: [...prev, { id: uid('u'), kind: 'user', text, timestamp: Date.now(),
+    return { ...view, plan: [], entries: [...finishStreamingEntries(prev), { id: uid('u'), kind: 'user', text, timestamp: Date.now(),
       attachments: attachment ? [attachment] : undefined }] };
   }
 
@@ -259,7 +314,7 @@ export function applyUpdate(view: Conversation, params: Record<string, unknown>)
     }
     return {
       ...view, entries: [
-        ...prev,
+        ...finishAssistant(prev),
         { id: uid('th'), kind: 'thought', text, startedAt: Date.now(), streaming: true, verb: v },
       ]
     };
@@ -268,11 +323,16 @@ export function applyUpdate(view: Conversation, params: Record<string, unknown>)
   if (kind === 'agent_message_chunk') {
     // Adjacent output chunks extend the same answer. Any prior thought was
     // already closed when that answer began.
-    const tail = view.entries.at(-1);
-    const closed = tail?.kind === 'assistant' && tail.streaming ? view.entries : finishThinking(view.entries);
     const content = (update.content ?? {}) as Record<string, unknown>;
     const image = embeddedImage(content);
-    if (image) return { ...view, entries: [...closed, { id: uid('img'), kind: 'image', src: image.src, name: image.name }] };
+    if (image) {
+      return {
+        ...view,
+        entries: [...finishStreamingEntries(view.entries), { id: uid('img'), kind: 'image', src: image.src, name: image.name }],
+      };
+    }
+    const tail = view.entries.at(-1);
+    const closed = tail?.kind === 'assistant' && tail.streaming ? view.entries : finishStreamingEntries(view.entries);
     const text = typeof content.text === 'string' ? content.text : '';
     if (!text) return closed === view.entries ? view : { ...view, entries: closed };
     const v = view.verb;
@@ -328,7 +388,8 @@ export function applyUpdate(view: Conversation, params: Record<string, unknown>)
       startedAt: previous?.startedAt ?? Date.now(),
       completedAt: status !== 'in_progress' && status !== 'pending' ? previous?.completedAt ?? Date.now() : undefined,
     };
-    const entries = finishThinking(view.entries).slice();
+    const closeOpenAssistant = !previous || status === 'in_progress' || status === 'pending';
+    const entries = (closeOpenAssistant ? finishStreamingEntries(view.entries) : finishThinking(view.entries)).slice();
     const row: TranscriptEntry = { id: entry?.id ?? `tool_${toolCallId}`, kind: 'tool', tool };
     if (previous) entries[existingIdx] = row;
     else entries.push(row);

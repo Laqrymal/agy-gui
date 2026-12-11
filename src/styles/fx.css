@@ -80,6 +80,7 @@
 .app-shell:not([data-fx='off']) .tui-inspector:hover > .fx-lock,
 .app-shell:not([data-fx='off']) .main-workspace:hover > .fx-lock,
 .app-shell:not([data-fx='off']) .settings-modal > .fx-lock,
+.app-shell:not([data-fx='off']) .swarm-board-modal > .fx-lock,
 .app-shell:not([data-fx='off']) .command-palette > .fx-lock,
 .app-shell:not([data-fx='off']) .prompt-index > .fx-lock,
 .app-shell:not([data-fx='off']) .login-box > .fx-lock {

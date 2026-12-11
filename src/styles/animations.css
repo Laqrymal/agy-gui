@@ -262,6 +262,91 @@
   }
 }
 
+/* Command / skill pill ignition & collapse inside the send box */
+@keyframes cmd-chip-in {
+  0% {
+    opacity: 0;
+    transform: translateY(3px) scale(0.88);
+    clip-path: inset(0 100% 0 0);
+    filter: brightness(1.45);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(0) scale(1.03);
+    clip-path: inset(0 0 0 0);
+    filter: brightness(1.22);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0 0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes cmd-chip-in-calm {
+  0% {
+    opacity: 0;
+    transform: translateY(2px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cmd-chip-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    max-width: 280px;
+    clip-path: inset(0 0 0 0);
+  }
+  32% {
+    opacity: 0.92;
+    transform: scale(0.96);
+    border-color: var(--ansi-red);
+    color: var(--ansi-red);
+    max-width: 280px;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.76) translateY(-2px);
+    max-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    margin-right: -6px;
+    border-width: 0;
+    clip-path: inset(0 50% 0 50%);
+  }
+}
+
+@keyframes cmd-chip-out-calm {
+  0% {
+    opacity: 1;
+    max-width: 280px;
+  }
+  100% {
+    opacity: 0;
+    max-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    margin-right: -6px;
+    border-width: 0;
+  }
+}
+
+@keyframes cmd-chip-ping {
+  0% {
+    opacity: 0.72;
+    transform: scaleX(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.04);
+  }
+}
+
 /* TTY buffer redraw for tab/section switches (fast VT100/tmux pane refresh) */
 @keyframes tty-buffer-redraw {
   0% {

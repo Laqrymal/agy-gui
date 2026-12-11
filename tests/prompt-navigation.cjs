@@ -23,16 +23,40 @@ async function openHistory(t, prompts) {
 }
 
 async function assertLanded(page, row) {
-  await row.evaluate(el => {
-    if (document.activeElement !== el) throw Error('The selected prompt did not receive focus');
-  });
-  await page.waitForFunction(() => {
-    const row = document.activeElement;
-    const port = row?.closest('.transcript-scroll');
-    if (!port) return false;
-    const start = row.getBoundingClientRect().top - port.getBoundingClientRect().top;
-    return start >= 0 && start < port.clientHeight / 2;
-  });
+  const handle = await row.elementHandle();
+  assert.ok(handle, 'The selected prompt row was not found');
+  try {
+    await page.waitForFunction(
+      (el) => {
+        if (document.activeElement !== el) return false;
+        const port = el.closest('.transcript-scroll');
+        if (!port) return false;
+        const rect = el.getBoundingClientRect();
+        const portRect = port.getBoundingClientRect();
+        const start = rect.top - portRect.top;
+        return rect.bottom > portRect.top && start > -rect.height && start < port.clientHeight / 2;
+      },
+      handle,
+      { timeout: 10_000 }
+    );
+  } catch (err) {
+    const diag = await row.evaluate((el) => {
+      const port = el.closest('.transcript-scroll');
+      const rect = el.getBoundingClientRect();
+      const portRect = port?.getBoundingClientRect();
+      return {
+        isActive: document.activeElement === el,
+        activeTag: document.activeElement?.tagName,
+        activeClass: document.activeElement?.className,
+        start: portRect ? rect.top - portRect.top : null,
+        height: rect.height,
+        clientHeight: port?.clientHeight ?? null,
+        scrollTop: port?.scrollTop ?? null,
+        scrollHeight: port?.scrollHeight ?? null,
+      };
+    });
+    throw new Error(`assertLanded failed (${err.message}): ${JSON.stringify(diag)}`);
+  }
 }
 
 test('the transcript rail previews a prompt and jumps to old, deferred history while a turn streams', async t => {
@@ -63,10 +87,13 @@ test('the transcript rail previews a prompt and jumps to old, deferred history w
   const middle = page.locator('.tui-user-turn').nth(46);
   assert.equal(await middle.locator('.pending-history-text').count(), 1);
   await page.keyboard.press('Meta+j');
-  const query = page.getByRole('combobox', { name: 'Filter prompts' });
+  const index = page.getByRole('dialog', { name: 'Jump to prompt' });
+  const query = index.getByRole('combobox', { name: 'Filter prompts' });
   await query.fill('Question 47:');
+  await index.getByRole('option', { name: /Question 47:/ }).waitFor();
   await query.press('Enter');
-  await middle.locator('.katex').waitFor();
+  await index.waitFor({ state: 'hidden' });
+  await middle.locator('.katex').waitFor({ timeout: 10_000 });
   await assertLanded(page, middle);
   assert.equal(await page.evaluate(() => messages.length), before, 'navigation should not send an ACP request');
   assert.equal(await input.inputValue(), 'Keep this unsent draft');

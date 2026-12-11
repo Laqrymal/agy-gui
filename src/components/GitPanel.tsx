@@ -46,10 +46,57 @@ export const GitPanel: React.FC<GitPanelProps> = ({
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const reqCtrl = useRef<AbortController | null>(null);
+  const commitDiffCtrl = useRef<AbortController | null>(null);
+  const cwdRef = useRef(cwd);
+  cwdRef.current = cwd;
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+        feedbackTimerRef.current = null;
+      }
+      commitDiffCtrl.current?.abort();
+    };
+  }, []);
+
+  // Reset panel UI state whenever the active workspace changes
+  useEffect(() => {
+    commitDiffCtrl.current?.abort();
+    commitDiffCtrl.current = null;
+    setExpandedFiles({});
+    setExpandedCommit(null);
+    setCommitDiffs({});
+    setLoadingCommitSha(null);
+    setCommitMsg('');
+    setAmend(false);
+    setNewBranchName('');
+    setStashMsg('');
+    setConfirmDiscard(null);
+    setConfirmDropStash(null);
+    setFeedback(null);
+  }, [cwd]);
+
+  // Auto-dismiss destructive confirmations after 5s
+  useEffect(() => {
+    if (confirmDiscard === null && confirmDropStash === null) return;
+    const timer = window.setTimeout(() => {
+      setConfirmDiscard(null);
+      setConfirmDropStash(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [confirmDiscard, confirmDropStash]);
 
   const notify = useCallback((kind: 'ok' | 'err', text: string) => {
     setFeedback({ kind, text });
-    window.setTimeout(() => setFeedback((cur) => (cur?.text === text ? null : cur)), 3600);
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      feedbackTimerRef.current = null;
+      setFeedback((cur) => (cur?.text === text ? null : cur));
+    }, 3600);
   }, []);
 
   const loadAll = useCallback(async () => {
@@ -145,20 +192,35 @@ export const GitPanel: React.FC<GitPanelProps> = ({
     }
     setExpandedCommit(sha);
     if (commitDiffs[sha]) return;
+    commitDiffCtrl.current?.abort();
+    const ctrl = new AbortController();
+    commitDiffCtrl.current = ctrl;
+    const requestCwd = cwd;
     setLoadingCommitSha(sha);
     try {
-      const res = await fetch(`/api/git/commit/${encodeURIComponent(sha)}?cwd=${encodeURIComponent(cwd)}`);
-      const data = (await res.json()) as { files?: GitDiffFile[] };
-      setCommitDiffs((prev) => ({ ...prev, [sha]: data.files || [] }));
-    } catch {
-      setCommitDiffs((prev) => ({ ...prev, [sha]: [] }));
+      const res = await fetch(
+        `/api/git/commit/${encodeURIComponent(sha)}?cwd=${encodeURIComponent(requestCwd)}`,
+        { signal: ctrl.signal }
+      );
+      if (!res.ok) throw new Error('Failed to load commit diff');
+      const data = (await res.json()) as { files?: GitDiffFile[]; error?: string };
+      if (ctrl.signal.aborted || cwdRef.current !== requestCwd) return;
+      setCommitDiffs((prev) => ({ ...prev, [sha]: Array.isArray(data.files) ? data.files : [] }));
+    } catch (err) {
+      if (!ctrl.signal.aborted && cwdRef.current === requestCwd) {
+        notify('err', err instanceof Error ? err.message : 'Failed to load commit diff');
+      }
     } finally {
-      setLoadingCommitSha(null);
+      if (!ctrl.signal.aborted && cwdRef.current === requestCwd) {
+        setLoadingCommitSha((cur) => (cur === sha ? null : cur));
+      }
     }
   };
 
+  const totalChanged = (status?.staged.length || 0) + (status?.unstaged.length || 0);
+
   const handleCommit = async (stageAll: boolean) => {
-    if (!commitMsg.trim()) return;
+    if (!commitMsg.trim() || busy !== null || !(totalChanged > 0 || amend)) return;
     const ok = await runAction(
       'commit',
       '/api/git/commit',
@@ -197,8 +259,6 @@ export const GitPanel: React.FC<GitPanelProps> = ({
   const toggleFile = (key: string) => {
     setExpandedFiles((prev) => ({ ...prev, [key]: !prev[key] }));
   };
-
-  const totalChanged = (status?.staged.length || 0) + (status?.unstaged.length || 0);
 
   return (
     <div className="git-workbench">
@@ -293,8 +353,15 @@ export const GitPanel: React.FC<GitPanelProps> = ({
               value={commitMsg}
               onChange={(e) => setCommitMsg(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && commitMsg.trim()) {
-                  void handleCommit((status.staged.length === 0));
+                if (
+                  e.key === 'Enter' &&
+                  (e.metaKey || e.ctrlKey) &&
+                  commitMsg.trim() &&
+                  busy === null &&
+                  (totalChanged > 0 || amend)
+                ) {
+                  e.preventDefault();
+                  void handleCommit(status.staged.length === 0 && totalChanged > 0);
                 }
               }}
               placeholder="commit message… (⌘↵ commit)"
@@ -311,6 +378,18 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                 amend
               </button>
               <span style={{ flex: 1 }} />
+              {amend && totalChanged === 0 && (
+                <button
+                  type="button"
+                  className="settings-seg-btn"
+                  data-active="true"
+                  disabled={!commitMsg.trim() || busy !== null}
+                  onClick={() => void handleCommit(false)}
+                  title="Amend previous commit message"
+                >
+                  {busy === 'commit' ? '…' : 'amend commit'}
+                </button>
+              )}
               {status.staged.length > 0 && (
                 <button
                   type="button"
@@ -447,16 +526,28 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                           +
                         </button>
                         {confirmDiscard === file.path ? (
-                          <button
-                            type="button"
-                            className="tui-copy-btn turn-diff-danger"
-                            disabled={busy !== null}
-                            onClick={() =>
-                              void runAction(`discard:${file.path}`, '/api/git/discard', { path: file.path }, `discarded ${file.path}`)
-                            }
-                          >
-                            sure?
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="tui-copy-btn turn-diff-danger"
+                              disabled={busy !== null}
+                              onClick={() =>
+                                void runAction(`discard:${file.path}`, '/api/git/discard', { path: file.path }, `discarded ${file.path}`)
+                              }
+                            >
+                              sure?
+                            </button>
+                            <button
+                              type="button"
+                              className="tui-copy-btn"
+                              disabled={busy !== null}
+                              onClick={() => setConfirmDiscard(null)}
+                              aria-label="Cancel discard"
+                              title="Cancel discard"
+                            >
+                              no
+                            </button>
+                          </>
                         ) : (
                           <button
                             type="button"
@@ -651,16 +742,28 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                       pop
                     </button>
                     {confirmDropStash === st.index ? (
-                      <button
-                        type="button"
-                        className="tui-copy-btn turn-diff-danger"
-                        disabled={busy !== null}
-                        onClick={() =>
-                          void runAction(`drop:${st.index}`, '/api/git/stash/drop', { index: st.index }, `dropped ${st.ref}`)
-                        }
-                      >
-                        sure?
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="tui-copy-btn turn-diff-danger"
+                          disabled={busy !== null}
+                          onClick={() =>
+                            void runAction(`drop:${st.index}`, '/api/git/stash/drop', { index: st.index }, `dropped ${st.ref}`)
+                          }
+                        >
+                          sure?
+                        </button>
+                        <button
+                          type="button"
+                          className="tui-copy-btn"
+                          disabled={busy !== null}
+                          onClick={() => setConfirmDropStash(null)}
+                          aria-label="Cancel drop stash"
+                          title="Cancel drop stash"
+                        >
+                          no
+                        </button>
+                      </>
                     ) : (
                       <button
                         type="button"

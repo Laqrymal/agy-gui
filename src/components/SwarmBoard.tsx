@@ -7,6 +7,8 @@ import type {
   SwarmSnapshot,
 } from '../types/acp';
 import { PaneLock } from './AmbientFx';
+import { ChatImageContext } from './ChatImage';
+import { ImageLightbox, type Picture } from './ImageLightbox';
 import { MessageMarkdown } from './MessageBlock';
 
 const WORKER_TONES = [
@@ -481,6 +483,8 @@ interface SwarmBoardModalProps {
   swarm: SwarmSnapshot | null;
   activeSessionId: string | null;
   initialPostSeq?: number | null;
+  cwd?: string;
+  onPreviewImage?: (image: HTMLImageElement) => void;
   onClose: () => void;
   onOpenMember?: (member: SwarmMemberInfo) => void;
 }
@@ -490,6 +494,8 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
   swarm,
   activeSessionId,
   initialPostSeq = null,
+  cwd,
+  onPreviewImage,
   onClose,
   onOpenMember,
 }) => {
@@ -500,8 +506,15 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
   const [planExpanded, setPlanExpanded] = useState(true);
   const [selectedSeq, setSelectedSeq] = useState<number | null>(null);
   const [copiedSeq, setCopiedSeq] = useState<number | null>(null);
+  const [previewPicture, setPreviewPicture] = useState<Picture | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const feedListRef = useRef<HTMLDivElement | null>(null);
   const lastNewestSeqRef = useRef<number>(0);
+  const pendingInitialSeqRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const onPreviewImageRef = useRef(onPreviewImage);
+  onPreviewImageRef.current = onPreviewImage;
 
   const memberPostCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -532,16 +545,74 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
     });
   }, [swarm, filterMember, kindFilter]);
 
-  // Reset focus when opened with a specific post sequence
+  // Move focus into the modal on open and restore previous focus on close.
+  useEffect(() => {
+    if (open && swarm) {
+      previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      window.requestAnimationFrame(() => {
+        modalRef.current?.focus({ preventScroll: true });
+      });
+    } else {
+      setPreviewPicture(null);
+      pendingInitialSeqRef.current = null;
+      if (previousFocusRef.current) {
+        const prev = previousFocusRef.current;
+        previousFocusRef.current = null;
+        if (prev.isConnected) {
+          prev.focus({ preventScroll: true });
+        }
+      }
+    }
+  }, [open, Boolean(swarm)]);
+
+  // Cleanup copy indicator timer on unmount
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const resolvedCwd = useMemo(() => {
+    if (cwd) return cwd;
+    if (typeof document !== 'undefined') {
+      return document.querySelector('.transcript-scroll')?.getAttribute('data-workspace-path') || '';
+    }
+    return '';
+  }, [cwd, open, activeSessionId]);
+
+  const imageContext = useMemo(
+    () => ({
+      cwd: resolvedCwd,
+      preview: (image: HTMLImageElement) => {
+        if (onPreviewImageRef.current) {
+          onPreviewImageRef.current(image);
+        } else {
+          setPreviewPicture({
+            url: image.currentSrc || image.src,
+            name: image.alt || 'Image',
+          });
+        }
+      },
+    }),
+    [resolvedCwd]
+  );
+
+  // Reset focus/filter atomically when opened with a specific post sequence
   useEffect(() => {
     if (!open || !swarm) return;
     if (initialPostSeq !== null && initialPostSeq !== undefined) {
+      pendingInitialSeqRef.current = initialPostSeq;
       setFilterMember(null);
       setKindFilter('all');
       setSelectedSeq(initialPostSeq);
       const newest = swarm.posts[swarm.posts.length - 1]?.seq ?? 0;
       setFollowNewest(initialPostSeq >= newest);
+      lastNewestSeqRef.current = newest;
     } else if (swarm.posts.length > 0) {
+      pendingInitialSeqRef.current = null;
       const newest = swarm.posts[swarm.posts.length - 1].seq;
       setSelectedSeq((prev) => (prev === null || followNewest ? newest : prev));
     }
@@ -555,10 +626,34 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
     }
   }, [swarm, filterMember]);
 
-  // Auto-follow newest post when new posts arrive
+  // Auto-follow newest post when new posts arrive (deferring until initialPostSeq filter reset commits)
   useEffect(() => {
-    if (!open || filteredPosts.length === 0) {
-      if (filteredPosts.length === 0) setSelectedSeq(null);
+    if (!open || !swarm) return;
+    if (pendingInitialSeqRef.current !== null) {
+      if (filterMember !== null || kindFilter !== 'all') {
+        return;
+      }
+      const targetSeq = pendingInitialSeqRef.current;
+      pendingInitialSeqRef.current = null;
+      if (filteredPosts.length === 0) {
+        setSelectedSeq(null);
+        return;
+      }
+      const newestSeq = filteredPosts[filteredPosts.length - 1].seq;
+      lastNewestSeqRef.current = newestSeq;
+      const exists = filteredPosts.some((p) => p.seq === targetSeq);
+      const resolved = exists ? targetSeq : newestSeq;
+      setSelectedSeq(resolved);
+      window.requestAnimationFrame(() => {
+        const row = feedListRef.current?.querySelector<HTMLElement>(
+          `[data-post-seq="${resolved}"]`
+        );
+        row?.scrollIntoView({ block: 'nearest' });
+      });
+      return;
+    }
+    if (filteredPosts.length === 0) {
+      setSelectedSeq(null);
       return;
     }
     const newestSeq = filteredPosts[filteredPosts.length - 1].seq;
@@ -571,7 +666,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
       }
     }
     lastNewestSeqRef.current = newestSeq;
-  }, [open, filteredPosts, followNewest, selectedSeq]);
+  }, [open, swarm, filteredPosts, followNewest, selectedSeq, filterMember, kindFilter]);
 
   const selectedIndex = useMemo(() => {
     if (filteredPosts.length === 0) return -1;
@@ -597,10 +692,47 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
     [filteredPosts]
   );
 
+  const toggleFollowNewest = useCallback(() => {
+    const next = !followNewest;
+    setFollowNewest(next);
+    if (next && filteredPosts.length > 0) {
+      setSelectedSeq(filteredPosts[filteredPosts.length - 1].seq);
+    }
+  }, [followNewest, filteredPosts]);
+
   // Keyboard navigation while board is open
   useEffect(() => {
     if (!open || !swarm) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (previewPicture) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && modalRef.current) {
+        const focusables = Array.from(
+          modalRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const active = document.activeElement;
+          if (e.shiftKey) {
+            if (active === first || active === modalRef.current || !modalRef.current.contains(active)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else if (active === last || !modalRef.current.contains(active)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -619,26 +751,27 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
         selectByIndex(selectedIndex - 1);
       } else if (e.key.toLowerCase() === 'f') {
         e.preventDefault();
-        setFollowNewest((prev) => {
-          const next = !prev;
-          if (next && filteredPosts.length > 0) {
-            setSelectedSeq(filteredPosts[filteredPosts.length - 1].seq);
-          }
-          return next;
-        });
+        toggleFollowNewest();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, swarm, selectedIndex, selectByIndex, filteredPosts]);
+  }, [open, swarm, previewPicture, onClose, selectedIndex, selectByIndex, toggleFollowNewest]);
 
   const handleCopyPost = useCallback((post: SwarmBoardPost) => {
-    void navigator.clipboard.writeText(post.text).then(() => {
-      setCopiedSeq(post.seq);
-      window.setTimeout(() => {
-        setCopiedSeq((cur) => (cur === post.seq ? null : cur));
-      }, 1500);
-    });
+    void navigator.clipboard
+      ?.writeText(post.text)
+      .then(() => {
+        setCopiedSeq(post.seq);
+        if (copyTimerRef.current !== null) {
+          window.clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = window.setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopiedSeq((cur) => (cur === post.seq ? null : cur));
+        }, 1500);
+      })
+      .catch(() => {});
   }, []);
 
   if (!presence.mounted || !swarm) return null;
@@ -660,6 +793,8 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
       aria-label="Live Swarm Board"
     >
       <div
+        ref={modalRef}
+        tabIndex={-1}
         className="swarm-board-modal tty-popup tabular"
         data-presence={presence.phase}
         onClick={(e) => e.stopPropagation()}
@@ -716,15 +851,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
               type="button"
               className="quiet-link swarm-header-btn"
               data-active={followNewest}
-              onClick={() => {
-                setFollowNewest((prev) => {
-                  const next = !prev;
-                  if (next && filteredPosts.length > 0) {
-                    setSelectedSeq(filteredPosts[filteredPosts.length - 1].seq);
-                  }
-                  return next;
-                });
-              }}
+              onClick={toggleFollowNewest}
               title="Auto-follow newest board posts (f)"
             >
               [follow {followNewest ? 'on' : 'off'}]
@@ -1023,7 +1150,9 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                     </div>
                   )}
                   <div className="assistant-markdown swarm-reader-markdown">
-                    <MessageMarkdown text={selectedPost.text} />
+                    <ChatImageContext.Provider value={imageContext}>
+                      <MessageMarkdown text={selectedPost.text} />
+                    </ChatImageContext.Provider>
                   </div>
                 </>
               ) : (
@@ -1038,6 +1167,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
           <span>live watching board.jsonl · members.json · plan.json</span>
         </div>
       </div>
+      <ImageLightbox image={previewPicture} onClose={() => setPreviewPicture(null)} />
     </div>
   );
 };

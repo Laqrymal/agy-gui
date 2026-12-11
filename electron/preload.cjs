@@ -70,21 +70,35 @@ document.addEventListener('contextmenu', event => {
   }
 });
 
+const trayListeners = new Set();
+const pendingTrayActions = [];
+ipcRenderer.on('agy:tray-action', (_event, action) => {
+  if (trayListeners.size === 0) {
+    if (pendingTrayActions.length >= 32) pendingTrayActions.shift();
+    pendingTrayActions.push(action);
+    return;
+  }
+  for (const listener of trayListeners) {
+    listener(action);
+  }
+});
+
 contextBridge.exposeInMainWorld('agyDesktop', {
   isDesktop: true,
   platform: process.platform,
   ...(process.platform === 'darwin' && {
     setWindowAppearance: (opacity, blur) => ipcRenderer.send('agy:window-appearance', opacity, blur),
   }),
-  onOpenSettings: (cb) => {
-    const handler = () => cb();
-    ipcRenderer.on('agy:open-settings', handler);
-    return () => ipcRenderer.removeListener('agy:open-settings', handler);
-  },
   onTrayAction: (cb) => {
-    const handler = (_event, action) => cb(action);
-    ipcRenderer.on('agy:tray-action', handler);
-    return () => ipcRenderer.removeListener('agy:tray-action', handler);
+    trayListeners.add(cb);
+    if (pendingTrayActions.length > 0) {
+      const queued = pendingTrayActions.splice(0);
+      for (const action of queued) cb(action);
+    }
+    ipcRenderer.send('agy:tray-ready');
+    return () => {
+      trayListeners.delete(cb);
+    };
   },
   onQuoteText: (cb) => {
     const handler = (_event, text, source) => cb(text, source);

@@ -12,7 +12,12 @@ import type {
   GitStatusResponse,
   TurnGitDiff,
 } from '../src/types/acp.js';
-import { readWorkspaceFile, type WorkspaceFileScope } from './workspace-api.js';
+import {
+  isProtectedPath,
+  readWorkspaceFile,
+  WorkspaceAccessError,
+  type WorkspaceFileScope,
+} from './workspace-api.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -34,12 +39,75 @@ async function runGit(
   args: string[],
   opts: { env?: Record<string, string>; maxBuffer?: number; timeout?: number } = {}
 ): Promise<{ stdout: string; stderr: string }> {
-  return execFileAsync('git', args, {
+  return execFileAsync('git', ['-c', 'core.quotepath=false', ...args], {
     cwd,
     env: gitEnv(opts.env),
     maxBuffer: opts.maxBuffer ?? 4 * 1024 * 1024,
     timeout: opts.timeout ?? GIT_TIMEOUT_MS,
   });
+}
+
+function comparablePath(p: string): string {
+  const resolved = path.resolve(p);
+  return process.platform === 'darwin' ? resolved.normalize('NFC').toLowerCase() : resolved;
+}
+
+function isPathWithin(root: string, target: string): boolean {
+  const rel = path.relative(comparablePath(root), comparablePath(target));
+  return rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel);
+}
+
+function containsGitDirSegment(relPosix: string): boolean {
+  return relPosix.split('/').some((seg) => {
+    const normalized =
+      process.platform === 'darwin' || process.platform === 'win32'
+        ? seg.normalize('NFC').toLowerCase()
+        : seg;
+    return normalized === '.git';
+  });
+}
+
+async function resolveRealAncestor(target: string): Promise<string> {
+  const abs = path.resolve(target);
+  try {
+    return await fs.realpath(abs);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  const parent = path.dirname(abs);
+  if (parent === abs) throw new Error('Cannot resolve filesystem root');
+  return path.join(await resolveRealAncestor(parent), path.basename(abs));
+}
+
+async function assertSafeFilesystemTarget(allowedRoot: string, absTarget: string): Promise<void> {
+  const canonicalRoot = await fs.realpath(allowedRoot);
+  const parentReal = await resolveRealAncestor(path.dirname(absTarget));
+  if (!isPathWithin(canonicalRoot, parentReal)) {
+    throw new Error(`Path traverses symbolic link outside allowed root: ${absTarget}`);
+  }
+  const relParent = path.relative(canonicalRoot, parentReal);
+  if (relParent && containsGitDirSegment(relParent.split(path.sep).join('/'))) {
+    throw new Error('Access to .git metadata is prohibited');
+  }
+  const finalTarget = path.join(parentReal, path.basename(absTarget));
+  const relFinal = path.relative(canonicalRoot, finalTarget);
+  if (!relFinal || relFinal === '..' || relFinal.startsWith('..' + path.sep) || path.isAbsolute(relFinal)) {
+    throw new Error(`Path escapes allowed root: ${absTarget}`);
+  }
+  if (containsGitDirSegment(relFinal.split(path.sep).join('/'))) {
+    throw new Error('Access to .git metadata is prohibited');
+  }
+  if (await isProtectedPath(finalTarget)) {
+    throw new WorkspaceAccessError();
+  }
+}
+
+interface ScopedRepo {
+  repoRoot: string;
+  workspaceRoot: string;
+  allowedRoot: string;
+  pathspecPrefix: string;
+  parentRepoAllowed: boolean;
 }
 
 async function resolveRepoRoot(cwd: string): Promise<string | null> {
@@ -52,22 +120,123 @@ async function resolveRepoRoot(cwd: string): Promise<string | null> {
   }
 }
 
-function validateRelPath(repoRoot: string, rawPath: string): string {
+async function resolveScopedRepo(cwd: string, scope?: WorkspaceFileScope): Promise<ScopedRepo | null> {
+  const workspaceRoot = await fs.realpath(path.resolve(cwd)).catch(() => path.resolve(cwd));
+  const repoRoot = await resolveRepoRoot(workspaceRoot);
+  if (!repoRoot) return null;
+
+  if (!scope) {
+    return {
+      repoRoot,
+      workspaceRoot,
+      allowedRoot: repoRoot,
+      pathspecPrefix: '',
+      parentRepoAllowed: true,
+    };
+  }
+
+  let parentRepoAllowed = false;
+  try {
+    await scope.resolve(repoRoot);
+    parentRepoAllowed = true;
+  } catch {
+    parentRepoAllowed = false;
+  }
+
+  if (parentRepoAllowed) {
+    return {
+      repoRoot,
+      workspaceRoot,
+      allowedRoot: repoRoot,
+      pathspecPrefix: '',
+      parentRepoAllowed: true,
+    };
+  }
+
+  const relPrefix = path.relative(repoRoot, workspaceRoot);
+  if (!relPrefix || relPrefix === '..' || relPrefix.startsWith('..' + path.sep) || path.isAbsolute(relPrefix)) {
+    throw new WorkspaceAccessError();
+  }
+
+  return {
+    repoRoot,
+    workspaceRoot,
+    allowedRoot: workspaceRoot,
+    pathspecPrefix: relPrefix.split(path.sep).join('/'),
+    parentRepoAllowed: false,
+  };
+}
+
+function requireFullRepoAccess(repo: ScopedRepo): void {
+  if (!repo.parentRepoAllowed) {
+    throw new WorkspaceAccessError();
+  }
+}
+
+export function validateRelPath(repoRoot: string, rawPath: string, allowedRoot = repoRoot): string {
   if (typeof rawPath !== 'string') throw new Error('Invalid file path');
-  const cleaned = rawPath.replace(/\\/g, '/').trim();
-  if (!cleaned || cleaned.startsWith('/') || cleaned.startsWith('-') || /[\x00-\x1f\x7f]/.test(cleaned)) {
+  const cleaned = rawPath.replace(/\\/g, '/');
+  if (
+    !cleaned ||
+    !cleaned.trim() ||
+    cleaned.startsWith('/') ||
+    cleaned.startsWith('-') ||
+    /[\x00-\x1f\x7f]/.test(cleaned)
+  ) {
     throw new Error(`Invalid repository path: ${rawPath}`);
   }
   const abs = path.resolve(repoRoot, cleaned);
   const rel = path.relative(repoRoot, abs);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
     throw new Error(`Path escapes repository root: ${rawPath}`);
   }
-  return rel.split(path.sep).join('/');
+  const relPosix = rel.split(path.sep).join('/');
+  if (containsGitDirSegment(relPosix)) {
+    throw new Error(`Access to .git metadata is prohibited: ${rawPath}`);
+  }
+  if (!isPathWithin(allowedRoot, abs)) {
+    throw new WorkspaceAccessError();
+  }
+  return relPosix;
 }
 
-function isValidSha(sha: string): boolean {
-  return /^[0-9a-f]{7,40}$/i.test(sha.trim());
+export function isValidSha(sha: string): boolean {
+  return typeof sha === 'string' && /^[0-9a-f]{7,40}$/i.test(sha);
+}
+
+async function catFileExists(repoRoot: string, spec: string): Promise<boolean> {
+  try {
+    await runGit(repoRoot, ['cat-file', '-e', spec]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseNameStatusZ(
+  stdout: string,
+  trimLeadingNewlines = false
+): Array<{ status: string; path: string; oldPath?: string }> {
+  const tokens = stdout.split('\0');
+  const entries: Array<{ status: string; path: string; oldPath?: string }> = [];
+  let i = 0;
+  while (i < tokens.length) {
+    let rawStatus = tokens[i++];
+    if (trimLeadingNewlines && rawStatus) {
+      rawStatus = rawStatus.replace(/^\r?\n+/, '');
+    }
+    if (!rawStatus) continue;
+    const status = rawStatus[0] || 'M';
+    if (status === 'R' || status === 'C') {
+      const oldPath = tokens[i++];
+      const filePath = tokens[i++];
+      if (filePath) entries.push({ status, path: filePath, oldPath });
+    } else {
+      const filePath = tokens[i++];
+      if (filePath) entries.push({ status, path: filePath });
+    }
+  }
+  return entries;
 }
 
 async function validateBranchName(repoRoot: string, rawName: string): Promise<string> {
@@ -124,10 +293,12 @@ export async function getGitStatus(
   scope: WorkspaceFileScope,
   includeUntracked = true
 ): Promise<GitStatusResponse> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) {
     return { isGitRepo: false, staged: [], unstaged: [] };
   }
+  const { repoRoot, allowedRoot, pathspecPrefix } = repo;
+  const scopeArgs = pathspecPrefix ? ['--', pathspecPrefix] : [];
 
   try {
     const [statusOut, headShaOut] = await Promise.all([
@@ -137,6 +308,7 @@ export async function getGitStatus(
         '--branch',
         '-z',
         includeUntracked ? '-uall' : '-uno',
+        ...scopeArgs,
       ]),
       runGit(repoRoot, ['rev-parse', '--short', 'HEAD']).catch(() => ({ stdout: '' })),
     ]);
@@ -185,6 +357,12 @@ export async function getGitStatus(
         i++;
       }
 
+      if (!filePath || !isPathWithin(allowedRoot, path.resolve(repoRoot, filePath))) {
+        continue;
+      }
+      const safeOldPath =
+        oldPath && isPathWithin(allowedRoot, path.resolve(repoRoot, oldPath)) ? oldPath : undefined;
+
       if (x === '?' && y === '?') {
         if (includeUntracked) {
           unstagedEntries.push({ path: filePath, status: '??' });
@@ -193,16 +371,18 @@ export async function getGitStatus(
       }
 
       if (x !== ' ' && x !== '?') {
-        stagedEntries.push({ path: filePath, status: x, oldPath });
+        stagedEntries.push({ path: filePath, status: x, oldPath: safeOldPath });
       }
       if (y !== ' ' && y !== '?') {
-        unstagedEntries.push({ path: filePath, status: y, oldPath });
+        unstagedEntries.push({ path: filePath, status: y, oldPath: safeOldPath });
       }
     }
 
     const staged: GitDiffFile[] = [];
     for (const item of stagedEntries.slice(0, MAX_DIFF_FILES)) {
-      const { stdout } = await runGit(repoRoot, ['diff', '--cached', '--', item.path]).catch(() => ({ stdout: '' }));
+      const diffArgs = ['diff', '--cached', '-M', '--', item.path];
+      if (item.oldPath) diffArgs.push(item.oldPath);
+      const { stdout } = await runGit(repoRoot, diffArgs).catch(() => ({ stdout: '' }));
       const diff = clipDiff(stdout || '(no staged textual diff)');
       const { additions, deletions } = countDiffStats(diff);
       staged.push({
@@ -222,7 +402,9 @@ export async function getGitStatus(
       if (item.status === '??') {
         diff = await readUntrackedDiff(repoRoot, item.path, scope);
       } else {
-        const { stdout } = await runGit(repoRoot, ['diff', '--', item.path]).catch(() => ({ stdout: '' }));
+        const diffArgs = ['diff', '-M', '--', item.path];
+        if (item.oldPath) diffArgs.push(item.oldPath);
+        const { stdout } = await runGit(repoRoot, diffArgs).catch(() => ({ stdout: '' }));
         diff = clipDiff(stdout || '(no unstaged textual diff)');
       }
       const { additions, deletions } = countDiffStats(diff);
@@ -239,7 +421,7 @@ export async function getGitStatus(
 
     return {
       isGitRepo: true,
-      repoRoot,
+      repoRoot: allowedRoot,
       branch,
       detached,
       headSha: headShaOut.stdout.trim() || undefined,
@@ -252,7 +434,7 @@ export async function getGitStatus(
   } catch (err) {
     return {
       isGitRepo: true,
-      repoRoot,
+      repoRoot: allowedRoot,
       staged: [],
       unstaged: [],
       error: err instanceof Error ? err.message : String(err),
@@ -260,56 +442,103 @@ export async function getGitStatus(
   }
 }
 
-export async function stageGitFiles(cwd: string, paths?: string[], all = false): Promise<void> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
+export async function stageGitFiles(
+  cwd: string,
+  paths?: string[],
+  all = false,
+  scope?: WorkspaceFileScope
+): Promise<void> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
   if (all) {
-    await runGit(repoRoot, ['add', '-A']);
+    const args = repo.pathspecPrefix ? ['add', '-A', '--', repo.pathspecPrefix] : ['add', '-A'];
+    await runGit(repo.repoRoot, args);
     return;
   }
-  const safePaths = (paths ?? []).map((p) => validateRelPath(repoRoot, p));
+  const safePaths = (paths ?? []).map((p) => validateRelPath(repo.repoRoot, p, repo.allowedRoot));
   if (safePaths.length === 0) throw new Error('No file paths specified');
-  await runGit(repoRoot, ['add', '--', ...safePaths]);
+  await runGit(repo.repoRoot, ['add', '--', ...safePaths]);
 }
 
-export async function unstageGitFiles(cwd: string, paths?: string[], all = false): Promise<void> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
-  const hasHead = await hasHeadCommit(repoRoot);
+export async function unstageGitFiles(
+  cwd: string,
+  paths?: string[],
+  all = false,
+  scope?: WorkspaceFileScope
+): Promise<void> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
+  const hasHead = await hasHeadCommit(repo.repoRoot);
   if (all) {
     if (hasHead) {
-      await runGit(repoRoot, ['reset', '-q', 'HEAD']);
+      const args = repo.pathspecPrefix ? ['reset', '-q', 'HEAD', '--', repo.pathspecPrefix] : ['reset', '-q', 'HEAD'];
+      await runGit(repo.repoRoot, args);
     } else {
-      await runGit(repoRoot, ['rm', '-r', '--cached', '--quiet', '.']).catch(() => {});
+      const target = repo.pathspecPrefix || '.';
+      await runGit(repo.repoRoot, ['rm', '-r', '--cached', '--quiet', '--', target]).catch(() => {});
     }
     return;
   }
-  const safePaths = (paths ?? []).map((p) => validateRelPath(repoRoot, p));
+  const safePaths = (paths ?? []).map((p) => validateRelPath(repo.repoRoot, p, repo.allowedRoot));
   if (safePaths.length === 0) throw new Error('No file paths specified');
   if (hasHead) {
-    await runGit(repoRoot, ['reset', '-q', 'HEAD', '--', ...safePaths]);
+    await runGit(repo.repoRoot, ['reset', '-q', 'HEAD', '--', ...safePaths]);
   } else {
-    await runGit(repoRoot, ['rm', '--cached', '--quiet', '--', ...safePaths]);
+    await runGit(repo.repoRoot, ['rm', '--cached', '--quiet', '--', ...safePaths]);
   }
 }
 
-export async function discardGitFile(cwd: string, relPath: string): Promise<void> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
-  const safe = validateRelPath(repoRoot, relPath);
+export async function discardGitFile(
+  cwd: string,
+  relPath: string,
+  scope?: WorkspaceFileScope
+): Promise<void> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
+  const safe = validateRelPath(repo.repoRoot, relPath, repo.allowedRoot);
+  const abs = path.resolve(repo.repoRoot, safe);
+
+  // Verify no intermediate symlink traverses outside allowedRoot or into .git / protected dirs
+  await assertSafeFilesystemTarget(repo.allowedRoot, abs);
 
   // Check if file is tracked in the index
   let tracked = true;
   try {
-    await runGit(repoRoot, ['ls-files', '--error-unmatch', '--', safe]);
+    await runGit(repo.repoRoot, ['ls-files', '--error-unmatch', '--', safe]);
   } catch {
     tracked = false;
   }
 
   if (tracked) {
-    await runGit(repoRoot, ['checkout', '--', safe]);
+    const hasHead = await hasHeadCommit(repo.repoRoot);
+    const inHead = hasHead && (await catFileExists(repo.repoRoot, `HEAD:${safe}`));
+    let x = ' ';
+    let y = ' ';
+    const statusRes = await runGit(repo.repoRoot, ['status', '--porcelain=v1', '-z', '--', safe]).catch(() => ({
+      stdout: '',
+    }));
+    const firstToken = statusRes.stdout.split('\0').find((t) => t.length >= 4);
+    if (firstToken) {
+      x = firstToken[0] || ' ';
+      y = firstToken[1] || ' ';
+    }
+
+    if (!inHead && x === 'A' && (y === ' ' || y === 'D')) {
+      // Newly staged file not yet in HEAD: remove from index and working tree
+      await runGit(repo.repoRoot, ['rm', '-f', '--cached', '--ignore-unmatch', '--', safe]);
+      const stat = await fs.lstat(abs).catch(() => null);
+      if (stat) {
+        if (stat.isDirectory()) {
+          await fs.rm(abs, { recursive: true, force: true });
+        } else {
+          await fs.unlink(abs);
+        }
+      }
+      return;
+    }
+
+    await runGit(repo.repoRoot, ['checkout', '--', safe]);
   } else {
-    const abs = path.resolve(repoRoot, safe);
     const stat = await fs.lstat(abs);
     if (stat.isDirectory()) {
       await fs.rm(abs, { recursive: true, force: true });
@@ -322,32 +551,37 @@ export async function discardGitFile(cwd: string, relPath: string): Promise<void
 export async function commitGitChanges(
   cwd: string,
   message: string,
-  opts: { stageAll?: boolean; amend?: boolean } = {}
+  opts: { stageAll?: boolean; amend?: boolean } = {},
+  scope?: WorkspaceFileScope
 ): Promise<{ sha: string; subject: string }> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
+  requireFullRepoAccess(repo);
   const cleanMsg = message.trim();
   if (!cleanMsg) throw new Error('Commit message cannot be empty');
 
   if (opts.stageAll) {
-    await runGit(repoRoot, ['add', '-A']);
+    await runGit(repo.repoRoot, ['add', '-A']);
   }
 
   const args = ['commit'];
   if (opts.amend) args.push('--amend');
   args.push('-m', cleanMsg);
-  await runGit(repoRoot, args);
+  await runGit(repo.repoRoot, args);
 
-  const { stdout } = await runGit(repoRoot, ['log', '-1', '--format=%h%x1f%s']);
+  const { stdout } = await runGit(repo.repoRoot, ['log', '-1', '--format=%h%x1f%s']);
   const [sha = '', subject = cleanMsg.split('\n')[0]] = stdout.trim().split('\x1f');
   return { sha, subject };
 }
 
-export async function listGitBranches(cwd: string): Promise<{ isGitRepo: boolean; branches: GitBranchInfo[] }> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) return { isGitRepo: false, branches: [] };
+export async function listGitBranches(
+  cwd: string,
+  scope?: WorkspaceFileScope
+): Promise<{ isGitRepo: boolean; branches: GitBranchInfo[] }> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) return { isGitRepo: false, branches: [] };
 
-  const { stdout } = await runGit(repoRoot, [
+  const { stdout } = await runGit(repo.repoRoot, [
     'for-each-ref',
     '--sort=-committerdate',
     '--format=%(HEAD)%09%(refname:short)%09%(upstream:short)%09%(upstream:track)%09%(contents:subject)',
@@ -373,32 +607,45 @@ export async function listGitBranches(cwd: string): Promise<{ isGitRepo: boolean
   return { isGitRepo: true, branches };
 }
 
-export async function checkoutGitBranch(cwd: string, branch: string): Promise<void> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
-  const safeBranch = await validateBranchName(repoRoot, branch);
-  await runGit(repoRoot, ['checkout', safeBranch]);
+export async function checkoutGitBranch(
+  cwd: string,
+  branch: string,
+  scope?: WorkspaceFileScope
+): Promise<void> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
+  requireFullRepoAccess(repo);
+  const safeBranch = await validateBranchName(repo.repoRoot, branch);
+  await runGit(repo.repoRoot, ['checkout', safeBranch]);
 }
 
-export async function createGitBranch(cwd: string, branch: string): Promise<void> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
-  const safeBranch = await validateBranchName(repoRoot, branch);
-  await runGit(repoRoot, ['checkout', '-b', safeBranch]);
+export async function createGitBranch(
+  cwd: string,
+  branch: string,
+  scope?: WorkspaceFileScope
+): Promise<void> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
+  requireFullRepoAccess(repo);
+  const safeBranch = await validateBranchName(repo.repoRoot, branch);
+  await runGit(repo.repoRoot, ['checkout', '-b', safeBranch]);
 }
 
 export async function getGitLog(
   cwd: string,
-  limit = 25
+  limit = 25,
+  scope?: WorkspaceFileScope
 ): Promise<{ isGitRepo: boolean; commits: GitCommitInfo[] }> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) return { isGitRepo: false, commits: [] };
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) return { isGitRepo: false, commits: [] };
   const clamped = Math.max(1, Math.min(80, Math.floor(limit)));
-  const { stdout } = await runGit(repoRoot, [
+  const scopeArgs = repo.pathspecPrefix ? ['--', repo.pathspecPrefix] : [];
+  const { stdout } = await runGit(repo.repoRoot, [
     'log',
     `-n`,
     String(clamped),
     '--format=%H%x1f%h%x1f%s%x1f%an%x1f%cr%x1f%D',
+    ...scopeArgs,
   ]).catch(() => ({ stdout: '' }));
 
   const commits: GitCommitInfo[] = [];
@@ -420,52 +667,51 @@ export async function getGitLog(
 
 export async function getGitCommitDiff(
   cwd: string,
-  sha: string
+  sha: string,
+  scope?: WorkspaceFileScope
 ): Promise<{ sha: string; files: GitDiffFile[] }> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
   if (!isValidSha(sha)) throw new Error('Invalid commit hash');
+  const scopeArgs = repo.pathspecPrefix ? ['--', repo.pathspecPrefix] : [];
 
-  const { stdout: statOut } = await runGit(repoRoot, [
+  const { stdout: statOut } = await runGit(repo.repoRoot, [
     'show',
     '--format=',
     '--name-status',
+    '-z',
     '-M',
     sha,
+    ...scopeArgs,
   ]);
-  const entries = statOut
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean)
+  const parsedEntries = parseNameStatusZ(statOut, true)
+    .filter((entry) => isPathWithin(repo.allowedRoot, path.resolve(repo.repoRoot, entry.path)))
     .slice(0, MAX_DIFF_FILES);
 
   const files: GitDiffFile[] = [];
-  for (const line of entries) {
-    const cols = line.split('\t');
-    const rawStatus = cols[0] || 'M';
-    const status = rawStatus[0] || 'M';
-    const filePath = cols.length >= 3 ? cols[2] : cols[1];
-    if (!filePath) continue;
-    const { stdout: patchOut } = await runGit(repoRoot, [
-      'show',
-      '--format=',
-      '--patch',
-      '-M',
-      sha,
-      '--',
-      filePath,
-    ]).catch(() => ({ stdout: '' }));
+  for (const entry of parsedEntries) {
+    const safeOldPath =
+      entry.oldPath && isPathWithin(repo.allowedRoot, path.resolve(repo.repoRoot, entry.oldPath))
+        ? entry.oldPath
+        : undefined;
+    const patchArgs = ['show', '--format=', '--patch', '-M', sha, '--', entry.path];
+    if (safeOldPath) patchArgs.push(safeOldPath);
+    const { stdout: patchOut } = await runGit(repo.repoRoot, patchArgs).catch(() => ({ stdout: '' }));
     const diff = clipDiff(patchOut || '(binary or empty patch)');
     const { additions, deletions } = countDiffStats(diff);
-    files.push({ path: filePath, status, additions, deletions, diff });
+    files.push({ path: entry.path, oldPath: safeOldPath, status: entry.status, additions, deletions, diff });
   }
   return { sha, files };
 }
 
-export async function listGitStashes(cwd: string): Promise<{ isGitRepo: boolean; stashes: GitStashEntry[] }> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) return { isGitRepo: false, stashes: [] };
-  const { stdout } = await runGit(repoRoot, ['stash', 'list', '--format=%gd%x1f%gs%x1f%cr']).catch(() => ({
+export async function listGitStashes(
+  cwd: string,
+  scope?: WorkspaceFileScope
+): Promise<{ isGitRepo: boolean; stashes: GitStashEntry[] }> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) return { isGitRepo: false, stashes: [] };
+  if (!repo.parentRepoAllowed) return { isGitRepo: true, stashes: [] };
+  const { stdout } = await runGit(repo.repoRoot, ['stash', 'list', '--format=%gd%x1f%gs%x1f%cr']).catch(() => ({
     stdout: '',
   }));
   const stashes: GitStashEntry[] = [];
@@ -484,28 +730,45 @@ export async function listGitStashes(cwd: string): Promise<{ isGitRepo: boolean;
   return { isGitRepo: true, stashes };
 }
 
-export async function pushGitStash(cwd: string, message?: string, includeUntracked = true): Promise<void> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
+export async function pushGitStash(
+  cwd: string,
+  message?: string,
+  includeUntracked = true,
+  scope?: WorkspaceFileScope
+): Promise<void> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
+  requireFullRepoAccess(repo);
   const args = ['stash', 'push'];
   if (includeUntracked) args.push('-u');
   const clean = message?.trim();
   if (clean) args.push('-m', clean);
-  await runGit(repoRoot, args);
+  await runGit(repo.repoRoot, args);
 }
 
-export async function applyGitStash(cwd: string, index: number, pop = false): Promise<void> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
+export async function applyGitStash(
+  cwd: string,
+  index: number,
+  pop = false,
+  scope?: WorkspaceFileScope
+): Promise<void> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
+  requireFullRepoAccess(repo);
   if (!Number.isInteger(index) || index < 0 || index > 500) throw new Error('Invalid stash index');
-  await runGit(repoRoot, ['stash', pop ? 'pop' : 'apply', `stash@{${index}}`]);
+  await runGit(repo.repoRoot, ['stash', pop ? 'pop' : 'apply', `stash@{${index}}`]);
 }
 
-export async function dropGitStash(cwd: string, index: number): Promise<void> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
+export async function dropGitStash(
+  cwd: string,
+  index: number,
+  scope?: WorkspaceFileScope
+): Promise<void> {
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
+  requireFullRepoAccess(repo);
   if (!Number.isInteger(index) || index < 0 || index > 500) throw new Error('Invalid stash index');
-  await runGit(repoRoot, ['stash', 'drop', `stash@{${index}}`]);
+  await runGit(repo.repoRoot, ['stash', 'drop', `stash@{${index}}`]);
 }
 
 /* ==========================================================================
@@ -516,16 +779,20 @@ export async function dropGitStash(cwd: string, index: number): Promise<void> {
 
 export interface WorktreeSnapshot {
   repoRoot: string;
+  allowedRoot: string;
+  pathspecPrefix: string;
   treeSha: string;
   branch?: string;
 }
 
 export async function captureWorktreeSnapshot(
   cwd: string,
-  includeUntracked = true
+  includeUntracked = true,
+  scope?: WorkspaceFileScope
 ): Promise<WorktreeSnapshot | null> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) return null;
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) return null;
+  const { repoRoot, allowedRoot, pathspecPrefix } = repo;
 
   const tmpIndex = path.join(os.tmpdir(), `agy-git-idx-${randomUUID()}`);
   const env = { GIT_INDEX_FILE: tmpIndex };
@@ -534,8 +801,11 @@ export async function captureWorktreeSnapshot(
     if (await hasHeadCommit(repoRoot)) {
       await runGit(repoRoot, ['read-tree', 'HEAD'], { env, timeout: 5000 });
     }
-    // Stage either all files (including untracked) or only tracked modifications
-    await runGit(repoRoot, ['add', includeUntracked ? '-A' : '-u'], { env, timeout: 8000 });
+    // Stage either all files (including untracked) or only tracked modifications within allowed scope
+    const addArgs = pathspecPrefix
+      ? ['add', includeUntracked ? '-A' : '-u', '--', pathspecPrefix]
+      : ['add', includeUntracked ? '-A' : '-u'];
+    await runGit(repoRoot, addArgs, { env, timeout: 8000 });
     const [{ stdout: treeOut }, { stdout: branchOut }] = await Promise.all([
       runGit(repoRoot, ['write-tree'], { env, timeout: 5000 }),
       runGit(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD'], { timeout: 2000 }).catch(() => ({ stdout: 'HEAD' })),
@@ -544,6 +814,8 @@ export async function captureWorktreeSnapshot(
     if (!isValidSha(treeSha)) return null;
     return {
       repoRoot,
+      allowedRoot,
+      pathspecPrefix,
       treeSha,
       branch: branchOut.trim() || undefined,
     };
@@ -562,40 +834,41 @@ export async function diffWorktreeSnapshots(
     return null;
   }
   const repoRoot = after.repoRoot;
+  const allowedRoot = after.allowedRoot || repoRoot;
+  const pathspecPrefix = after.pathspecPrefix || before.pathspecPrefix || '';
+  const scopeArgs = pathspecPrefix ? ['--', pathspecPrefix] : [];
   const { stdout: statusOut } = await runGit(repoRoot, [
     'diff',
     '--name-status',
+    '-z',
     '-M',
     before.treeSha,
     after.treeSha,
+    ...scopeArgs,
   ]);
-  const lines = statusOut
-    .split('\n')
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const parsedEntries = parseNameStatusZ(statusOut).filter((entry) =>
+    isPathWithin(allowedRoot, path.resolve(repoRoot, entry.path))
+  );
 
-  if (lines.length === 0) return null;
+  if (parsedEntries.length === 0) return null;
 
   const files: GitDiffFile[] = [];
   let totalAdditions = 0;
   let totalDeletions = 0;
 
-  for (const line of lines.slice(0, MAX_DIFF_FILES)) {
-    const cols = line.split('\t');
-    const rawStatus = cols[0] || 'M';
-    const status = rawStatus[0] || 'M';
-    const oldPath = cols.length >= 3 ? cols[1] : undefined;
-    const filePath = cols.length >= 3 ? cols[2] : cols[1];
-    if (!filePath) continue;
-
-    const diffArgs = ['diff', '-M', before.treeSha, after.treeSha, '--', filePath];
-    if (oldPath) diffArgs.push(oldPath);
+  for (const entry of parsedEntries.slice(0, MAX_DIFF_FILES)) {
+    const safeOldPath =
+      entry.oldPath && isPathWithin(allowedRoot, path.resolve(repoRoot, entry.oldPath))
+        ? entry.oldPath
+        : undefined;
+    const diffArgs = ['diff', '-M', before.treeSha, after.treeSha, '--', entry.path];
+    if (safeOldPath) diffArgs.push(safeOldPath);
     const { stdout: patchOut } = await runGit(repoRoot, diffArgs).catch(() => ({ stdout: '' }));
     const diff = clipDiff(patchOut || '(binary or empty diff)');
     const { additions, deletions } = countDiffStats(diff);
     totalAdditions += additions;
     totalDeletions += deletions;
-    files.push({ path: filePath, oldPath, status, additions, deletions, diff });
+    files.push({ path: entry.path, oldPath: safeOldPath, status: entry.status, additions, deletions, diff });
   }
 
   return {
@@ -614,51 +887,65 @@ export async function restoreWorktreeSnapshot(
   cwd: string,
   beforeTree: string,
   afterTree?: string,
-  paths?: string[]
+  paths?: string[],
+  scope?: WorkspaceFileScope
 ): Promise<{ restored: number; removed: number }> {
-  const repoRoot = await resolveRepoRoot(cwd);
-  if (!repoRoot) throw new Error('Not a git repository');
+  const repo = await resolveScopedRepo(cwd, scope);
+  if (!repo) throw new Error('Not a git repository');
   if (!isValidSha(beforeTree)) throw new Error('Invalid snapshot hash');
 
   let targetPaths: string[];
   if (paths && paths.length > 0) {
-    targetPaths = paths.map((p) => validateRelPath(repoRoot, p));
+    targetPaths = paths.map((p) => validateRelPath(repo.repoRoot, p, repo.allowedRoot));
   } else if (afterTree && isValidSha(afterTree)) {
-    const { stdout } = await runGit(repoRoot, ['diff', '--name-only', beforeTree, afterTree]);
+    const scopeArgs = repo.pathspecPrefix ? ['--', repo.pathspecPrefix] : [];
+    const { stdout } = await runGit(repo.repoRoot, [
+      'diff',
+      '--no-renames',
+      '--name-only',
+      '-z',
+      beforeTree,
+      afterTree,
+      ...scopeArgs,
+    ]);
     targetPaths = stdout
-      .split('\n')
-      .map((l) => l.trim())
+      .split('\0')
       .filter(Boolean)
-      .map((p) => validateRelPath(repoRoot, p));
+      .filter((p) => isPathWithin(repo.allowedRoot, path.resolve(repo.repoRoot, p)))
+      .map((p) => validateRelPath(repo.repoRoot, p, repo.allowedRoot));
   } else {
     throw new Error('Specify files or afterTree to restore');
   }
 
   let restored = 0;
   let removed = 0;
-  const hasHead = await hasHeadCommit(repoRoot);
+  const hasHead = await hasHeadCommit(repo.repoRoot);
 
   for (const rel of targetPaths) {
+    const abs = path.resolve(repo.repoRoot, rel);
+    await assertSafeFilesystemTarget(repo.allowedRoot, abs);
+
     // Check if the file existed in beforeTree
-    let existedBefore = false;
-    try {
-      await runGit(repoRoot, ['cat-file', '-e', `${beforeTree}:${rel}`]);
-      existedBefore = true;
-    } catch {
-      existedBefore = false;
-    }
+    const existedBefore = await catFileExists(repo.repoRoot, `${beforeTree}:${rel}`);
 
     if (existedBefore) {
-      await runGit(repoRoot, ['checkout', beforeTree, '--', rel]);
-      if (hasHead) {
-        await runGit(repoRoot, ['reset', '-q', 'HEAD', '--', rel]).catch(() => {});
-      }
+      // Restore ONLY the working tree from beforeTree so pre-existing staged changes in .git/index are preserved
+      await runGit(repo.repoRoot, ['restore', '--source', beforeTree, '--worktree', '--', rel]);
       restored++;
     } else {
-      // File was newly created during the prompt — remove it cleanly from worktree & index
-      await runGit(repoRoot, ['rm', '-f', '--cached', '--ignore-unmatch', '--', rel]).catch(() => {});
-      const abs = path.resolve(repoRoot, rel);
-      await fs.rm(abs, { recursive: true, force: true }).catch(() => {});
+      // File was newly created during the prompt — remove it cleanly from worktree (and index only if not in HEAD)
+      const inHead = hasHead && (await catFileExists(repo.repoRoot, `HEAD:${rel}`));
+      if (!inHead) {
+        await runGit(repo.repoRoot, ['rm', '-f', '--cached', '--ignore-unmatch', '--', rel]).catch(() => {});
+      }
+      const stat = await fs.lstat(abs).catch(() => null);
+      if (stat) {
+        if (stat.isDirectory()) {
+          await fs.rm(abs, { recursive: true, force: true });
+        } else {
+          await fs.unlink(abs);
+        }
+      }
       removed++;
     }
   }

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { WELCOME_STAGES } from '../data/welcomeStages';
 import type { ConfigOption } from '../types/acp';
-import { DecodeText } from './TerminalWidgets';
+import { DecodeText, isMotionDisabled, useMotionAllowed } from './TerminalWidgets';
 import { effortIntensity } from './EffortSlider';
 
 interface WelcomeBannerProps {
@@ -15,9 +15,11 @@ interface WelcomeBannerProps {
   onPickFolder: () => void;
 }
 
-const ASCII_MARK = `   ▄▄▄   ▄▄▄▄  ▄   ▄
-  █▄▄▄█ █  ▄▄  ▀▄█▄▀
-  █   █ ▀▄▄▄▀    █  `;
+const ASCII_MARK = [
+  ' ▄▄▄    ▄▄▄▄  ▄   ▄',
+  '█▄▄▄█  █  ▄▄  ▀▄█▄▀',
+  '█   █  ▀▄▄▄▀    █  ',
+].join('\n');
 
 export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   acpReady,
@@ -31,19 +33,17 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
 }) => {
   const [stageIdx, setStageIdx] = useState(() => Math.floor(Math.random() * WELCOME_STAGES.length));
   const [tick, setTick] = useState(0);
+  const motionAllowed = useMotionAllowed();
 
   useEffect(() => {
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    if (!motionAllowed) return;
 
     const id = window.setInterval(() => {
-      if (document.hidden) return;
+      if (isMotionDisabled()) return;
       setTick((n) => (n + 1) % 10_000);
     }, 130);
     return () => window.clearInterval(id);
-  }, []);
+  }, [motionAllowed]);
 
   const stageLines = useMemo(() => {
     const stage = WELCOME_STAGES[stageIdx] ?? WELCOME_STAGES[0];

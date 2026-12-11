@@ -187,8 +187,57 @@ test('SwarmWatchManager emits live snapshots when swarm files appear and change'
 
     const latest = received.at(-1);
     assert.equal(latest.posts.at(-1).text, '@coordinator done!');
+
+    // Updating plan.tasks text and member waitSince with identical counts must still trigger an update
+    await fs.writeFile(
+      path.join(dir, 'plan.json'),
+      JSON.stringify({
+        goal: { title: 'Live Swarm', line: 'Goal line' },
+        tasks: { worker1: 'First task description' },
+        threads: [{ id: 't1', title: 'Thread 1', goal: 'Old goal', tasks: ['worker1'] }],
+      })
+    );
+    await waitFor(() => received.at(-1)?.plan?.tasks?.worker1 === 'First task description');
+
+    await fs.writeFile(
+      path.join(dir, 'plan.json'),
+      JSON.stringify({
+        goal: { title: 'Live Swarm', line: 'Goal line' },
+        tasks: { worker1: 'Updated task description' },
+        threads: [{ id: 't1', title: 'Thread 1', goal: 'New goal', tasks: ['worker1'] }],
+      })
+    );
+    await waitFor(
+      () =>
+        received.at(-1)?.plan?.tasks?.worker1 === 'Updated task description' &&
+        received.at(-1)?.plan?.threads?.[0]?.goal === 'New goal'
+    );
   } finally {
     unsubscribe();
+    manager.stop();
+  }
+});
+
+test('SwarmWatchManager trims sessionId keys and cancels invalid-ID microtask on immediate unsubscribe', async () => {
+  const manager = new SwarmWatchManager();
+  try {
+    let called = false;
+    const unsubInvalid = manager.subscribe('../invalid', () => {
+      called = true;
+    });
+    unsubInvalid();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(called, false);
+
+    const sessionId = 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff';
+    const u1 = manager.subscribe(`  ${sessionId}  `, () => {});
+    const u2 = manager.subscribe(sessionId, () => {});
+    assert.equal(manager['watched'].size, 1);
+    u1();
+    assert.equal(manager['watched'].size, 1);
+    u2();
+    assert.equal(manager['watched'].size, 0);
+  } finally {
     manager.stop();
   }
 });

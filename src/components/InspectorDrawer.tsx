@@ -303,7 +303,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 <span style={{ color: 'var(--ansi-cyan)', fontWeight: 700 }}>{usagePct.toFixed(2)}%</span>
               </div>
 
-              <div style={{ fontSize: 14, color: 'var(--ansi-cyan)', letterSpacing: '1px' }}>
+              <div className="context-meter-bar" style={{ color: 'var(--ansi-cyan)' }}>
                 [{renderAsciiBar(usagePct, 24)}]
               </div>
 
@@ -427,7 +427,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                           <span style={{ color: 'var(--fg-secondary)' }}>{bucket.name}</span>
                           <span style={{ color: barColor, fontWeight: 700 }}>{pct.toFixed(1)}%</span>
                         </div>
-                        <div style={{ fontSize: 13, color: barColor, letterSpacing: '1px' }}>
+                        <div className="context-meter-bar" style={{ color: barColor }}>
                           [{renderAsciiBar(pct, 22)}]
                         </div>
                         <div style={{ fontSize: 10.5, color: 'var(--fg-dim)' }}>

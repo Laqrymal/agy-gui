@@ -11,5 +11,5 @@
     "resolveJsonModule": true,
     "declaration": false
   },
-  "include": ["server/**/*.ts", "src/types/acp.ts", "src/data/thinkingVerbs.ts"]
+  "include": ["server/**/*.ts", "src/types/acp.ts", "src/data/appearance.ts", "src/data/git.ts"]
 }

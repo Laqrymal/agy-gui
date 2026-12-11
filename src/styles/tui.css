@@ -1662,7 +1662,7 @@ textarea:focus-visible {
 .welcome-ascii-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 18px 28px;
   padding-bottom: 14px;
@@ -1678,6 +1678,13 @@ textarea:focus-visible {
   text-shadow: var(--phosphor-glow);
   white-space: pre;
   user-select: none;
+}
+
+.welcome-ascii-row .ascii-logo-block {
+  font-size: 13.5px;
+  line-height: 1.14;
+  padding: 2px 0;
+  flex-shrink: 0;
 }
 
 .welcome-meta-grid {
@@ -2503,7 +2510,9 @@ textarea:focus-visible {
 }
 
 .permission-opt-btn[data-kind='reject_once']:hover,
-.permission-opt-btn[data-kind='reject_once'][data-focused='true'] {
+.permission-opt-btn[data-kind='reject_once'][data-focused='true'],
+.permission-opt-btn[data-kind='reject_always']:hover,
+.permission-opt-btn[data-kind='reject_always'][data-focused='true'] {
   background: var(--ansi-red);
   color: var(--fg-inverse);
 }
@@ -2516,7 +2525,9 @@ textarea:focus-visible {
 }
 
 .permission-opt-btn[data-kind='reject_once']:hover .keycap,
-.permission-opt-btn[data-kind='reject_once'][data-focused='true'] .keycap {
+.permission-opt-btn[data-kind='reject_once'][data-focused='true'] .keycap,
+.permission-opt-btn[data-kind='reject_always']:hover .keycap,
+.permission-opt-btn[data-kind='reject_always'][data-focused='true'] .keycap {
   color: var(--ansi-red);
 }
 
@@ -2661,11 +2672,22 @@ textarea:focus-visible {
   color: var(--accent-bright);
 }
 
+.markdown-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 10px 0;
+}
+
 .assistant-markdown table {
   width: 100%;
   border-collapse: collapse;
   margin: 10px 0;
   font-size: 12px;
+}
+
+.markdown-table-wrap > table {
+  margin: 0;
 }
 
 .assistant-markdown th,
@@ -2973,7 +2995,7 @@ textarea:focus-visible {
 
 .jump-bottom-btn {
   position: absolute;
-  bottom: 106px;
+  bottom: 14px;
   right: 18px;
   display: inline-flex;
   align-items: center;
@@ -3336,6 +3358,16 @@ textarea:focus-visible {
   max-width: 250px;
 }
 
+.attachment-thumb-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  line-height: 0;
+  flex-shrink: 0;
+}
+
 .attachment-chip img {
   width: 22px;
   height: 22px;
@@ -3501,9 +3533,133 @@ textarea:focus-visible {
   }
 }
 
+.dock-composer-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+}
+
+.dock-command-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.dock-cmd-chip {
+  --cmd-color: var(--ansi-orange);
+  --cmd-soft: color-mix(in srgb, var(--ansi-orange) 13%, transparent);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 4px 0 0;
+  max-width: 280px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--cmd-color) 56%, var(--border-default));
+  border-left: 2px solid var(--cmd-color);
+  background: var(--cmd-soft);
+  color: var(--cmd-color);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 8px color-mix(in srgb, var(--cmd-color) 8%, transparent);
+  animation: cmd-chip-in 195ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.dock-cmd-chip[data-kind='skill'] {
+  --cmd-color: var(--ansi-violet);
+  --cmd-soft: var(--ansi-violet-soft);
+}
+
+.dock-cmd-chip[data-kind='command'] {
+  --cmd-color: var(--ansi-orange);
+  --cmd-soft: color-mix(in srgb, var(--ansi-orange) 13%, transparent);
+}
+
+.dock-cmd-chip[data-kind='tui'] {
+  --cmd-color: var(--ansi-green);
+  --cmd-soft: var(--ansi-green-soft);
+}
+
+.dock-cmd-chip[data-killing='true'] {
+  pointer-events: none;
+  animation: cmd-chip-out 160ms cubic-bezier(0.4, 0, 0.85, 0.4) forwards;
+}
+
+.dock-cmd-ping {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--cmd-color) 34%, transparent);
+  animation: cmd-chip-ping 260ms ease-out forwards;
+}
+
+.dock-cmd-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+  padding: 0 5px;
+  background: color-mix(in srgb, var(--cmd-color) 20%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--cmd-color) 32%, transparent);
+  color: var(--cmd-color);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  user-select: none;
+}
+
+.dock-cmd-glyph {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.dock-cmd-name {
+  color: var(--fg-primary);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.dock-cmd-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1;
+  transition: background 90ms linear, color 90ms linear, transform 90ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.dock-cmd-remove:hover,
+.dock-cmd-remove:focus-visible {
+  background: var(--ansi-red);
+  color: var(--fg-inverse);
+  transform: scale(1.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-cmd-chip,
+  .dock-cmd-ping {
+    animation: none !important;
+  }
+}
+
 .dock-input-field {
   position: relative;
-  flex: 1;
+  flex: 1 1 180px;
   min-width: 0;
   display: flex;
 }
@@ -3937,11 +4093,44 @@ textarea:focus-visible {
 }
 
 .menu-badge {
-  font-size: 10px;
-  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
   border: 1px solid var(--border-default);
   color: var(--fg-muted);
   flex-shrink: 0;
+}
+
+.menu-badge-glyph {
+  font-size: 9.5px;
+  line-height: 1;
+}
+
+.menu-badge[data-kind='skill'] {
+  color: var(--ansi-violet);
+  border-color: color-mix(in srgb, var(--ansi-violet) 52%, transparent);
+  background: var(--ansi-violet-soft);
+}
+
+.menu-badge[data-kind='command'] {
+  color: var(--ansi-orange);
+  border-color: color-mix(in srgb, var(--ansi-orange) 52%, transparent);
+  background: color-mix(in srgb, var(--ansi-orange) 13%, transparent);
+}
+
+.menu-badge[data-kind='tui'] {
+  color: var(--ansi-green);
+  border-color: color-mix(in srgb, var(--ansi-green) 52%, transparent);
+  background: var(--ansi-green-soft);
+}
+
+.floating-menu-item:hover .menu-badge,
+.floating-menu-item[data-active='true'] .menu-badge {
+  background: transparent;
 }
 
 /* --------------------------------------------------------------------------
@@ -4462,6 +4651,7 @@ textarea:focus-visible {
 
 /* Bottom-right live Tokens-Per-Second monitor */
 .tps-monitor {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -4590,8 +4780,9 @@ textarea:focus-visible {
 .btop-graph-open {
   margin: 0;
   font-family: var(--font-code);
-  font-size: 12px;
+  font-size: clamp(8.5px, 4.9cqi, 12px);
   line-height: 1.05;
+  white-space: pre;
   color: var(--ansi-cyan);
   opacity: 0.72;
   user-select: none;
@@ -4704,12 +4895,20 @@ textarea:focus-visible {
 }
 
 .context-card {
+  container-type: inline-size;
   padding: 10px;
   background: var(--bg-code);
   border: 1px solid var(--border-default);
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.context-meter-bar {
+  font-size: clamp(9px, 4.6cqi, 13.5px);
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .shortcut-table {
@@ -4939,7 +5138,7 @@ textarea:focus-visible {
 .lightbox-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: 110;
   background: var(--bg-overlay);
   display: flex;
   align-items: center;
@@ -5037,6 +5236,11 @@ textarea:focus-visible {
     inset 0 0 0 2px var(--bg-void),
     inset 0 0 0 3px var(--border-default);
   overflow: hidden;
+}
+
+.settings-modal:focus,
+.swarm-board-modal:focus {
+  outline: none;
 }
 
 .settings-header {
@@ -6396,11 +6600,11 @@ button.quiet-link[data-open='true']::after {
   color: var(--fg-primary);
 }
 
-.attachment-chip button {
+.attachment-chip .attachment-remove {
   transition: color 90ms linear, transform 90ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
-.attachment-chip button:hover {
+.attachment-chip .attachment-remove:hover {
   color: var(--ansi-red);
 }
 
@@ -6689,6 +6893,14 @@ button.quiet-link[data-open='true']::after {
   animation: tty-popup-out-calm 105ms linear forwards;
 }
 
+.app-shell[data-fx='calm'] .dock-cmd-chip {
+  animation: cmd-chip-in-calm 140ms ease-out backwards;
+}
+
+.app-shell[data-fx='calm'] .dock-cmd-chip[data-killing='true'] {
+  animation: cmd-chip-out-calm 135ms ease-in forwards;
+}
+
 /* Off FX removes spatial movement & menu entrance/exit animations while keeping crisp color feedback */
 .app-shell[data-fx='off'] .tty-popup,
 .app-shell[data-fx='off'] .overlay-backdrop,
@@ -6700,6 +6912,8 @@ button.quiet-link[data-open='true']::after {
 .app-shell[data-fx='off'] .sidebar-add-path-form,
 .app-shell[data-fx='off'] .tty-line-insert,
 .app-shell[data-fx='off'] .dock-quote-card,
+.app-shell[data-fx='off'] .dock-cmd-chip,
+.app-shell[data-fx='off'] .dock-cmd-ping,
 .app-shell[data-fx='off'] .attachment-chip,
 .app-shell[data-fx='off'] .tty-buffer-redraw,
 .app-shell[data-fx='off'] .tty-buffer-redraw::after,
@@ -6726,7 +6940,7 @@ button.quiet-link[data-open='true']::after {
     top: 6px;
     bottom: 6px;
     left: 6px;
-    z-index: 30;
+    z-index: 50;
     --sidebar-w: min(var(--sidebar-custom-w, 238px), calc(100vw - 12px));
     border: 1px solid var(--border-default);
   }
@@ -6736,7 +6950,7 @@ button.quiet-link[data-open='true']::after {
     top: 6px;
     bottom: 6px;
     right: 6px;
-    z-index: 30;
+    z-index: 50;
     --inspector-w: min(var(--inspector-custom-w, 318px), calc(100vw - 12px));
     border: 1px solid var(--border-default);
   }
@@ -6758,6 +6972,52 @@ button.quiet-link[data-open='true']::after {
   .tui-sidebar[data-motion='closed'],
   .tui-inspector[data-motion='closed'] {
     border-width: 0;
+  }
+}
+
+@media (max-width: 780px) {
+  .swarm-board-header {
+    height: auto;
+    min-height: 38px;
+    flex-wrap: wrap;
+    padding: 6px 12px;
+    gap: 6px;
+  }
+
+  .swarm-board-header-right {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  .settings-body {
+    flex-direction: column;
+  }
+
+  .settings-rail {
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .settings-rail-btn {
+    width: auto;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .settings-rail-foot {
+    display: none;
+  }
+
+  .settings-row {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 }
 

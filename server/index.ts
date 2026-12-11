@@ -31,6 +31,7 @@ import {
   WorkspaceFileScope,
   WorkspaceAccessError,
   WorkspaceImageError,
+  assertPermittedWorkspaceRoot,
   cleanupDeletedSessionMetadata,
   cleanupStandaloneWorkspaceDir,
   createAgyUsageService,
@@ -114,10 +115,13 @@ export async function startAgyServer(
     if (!expectedToken) allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
     if (req.headers.origin !== undefined && !allowedOrigins.includes(req.headers.origin)) return 403;
     if (expectedToken && protectedRoute) {
+      if (expectedToken.length === 0) return 401;
       const cookie = req.headers.cookie?.split(';').map((part) => part.trim())
         .find((part) => part.startsWith('agy_session='));
       const supplied = Buffer.from(cookie?.slice('agy_session='.length) ?? '');
-      if (supplied.length !== expectedToken.length || !timingSafeEqual(supplied, expectedToken)) return 401;
+      if (supplied.length === 0 || supplied.length !== expectedToken.length || !timingSafeEqual(supplied, expectedToken)) {
+        return 401;
+      }
     }
     return 200;
   }
@@ -286,7 +290,7 @@ export async function startAgyServer(
     try {
       const cwd = await fileScope.resolve(String(req.body?.cwd || defaultCwd));
       const paths = Array.isArray(req.body?.paths) ? req.body.paths.filter((p: unknown): p is string => typeof p === 'string') : undefined;
-      await stageGitFiles(cwd, paths, req.body?.all === true);
+      await stageGitFiles(cwd, paths, req.body?.all === true, fileScope);
       res.json({ ok: true });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -297,7 +301,7 @@ export async function startAgyServer(
     try {
       const cwd = await fileScope.resolve(String(req.body?.cwd || defaultCwd));
       const paths = Array.isArray(req.body?.paths) ? req.body.paths.filter((p: unknown): p is string => typeof p === 'string') : undefined;
-      await unstageGitFiles(cwd, paths, req.body?.all === true);
+      await unstageGitFiles(cwd, paths, req.body?.all === true, fileScope);
       res.json({ ok: true });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -308,7 +312,7 @@ export async function startAgyServer(
     try {
       const cwd = await fileScope.resolve(String(req.body?.cwd || defaultCwd));
       const relPath = String(req.body?.path || '');
-      await discardGitFile(cwd, relPath);
+      await discardGitFile(cwd, relPath, fileScope);
       res.json({ ok: true });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -322,7 +326,7 @@ export async function startAgyServer(
       const result = await commitGitChanges(cwd, message, {
         stageAll: req.body?.stageAll === true,
         amend: req.body?.amend === true,
-      });
+      }, fileScope);
       res.json({ ok: true, ...result });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -332,7 +336,7 @@ export async function startAgyServer(
   app.get('/api/git/branches', async (req, res) => {
     try {
       const cwd = await fileScope.resolve(String(req.query.cwd || defaultCwd));
-      res.json(await listGitBranches(cwd));
+      res.json(await listGitBranches(cwd, fileScope));
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ isGitRepo: false, branches: [], error: err instanceof Error ? err.message : String(err) });
     }
@@ -341,7 +345,7 @@ export async function startAgyServer(
   app.post('/api/git/checkout', async (req, res) => {
     try {
       const cwd = await fileScope.resolve(String(req.body?.cwd || defaultCwd));
-      await checkoutGitBranch(cwd, String(req.body?.branch || ''));
+      await checkoutGitBranch(cwd, String(req.body?.branch || ''), fileScope);
       res.json({ ok: true });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -351,7 +355,7 @@ export async function startAgyServer(
   app.post('/api/git/branch/create', async (req, res) => {
     try {
       const cwd = await fileScope.resolve(String(req.body?.cwd || defaultCwd));
-      await createGitBranch(cwd, String(req.body?.branch || ''));
+      await createGitBranch(cwd, String(req.body?.branch || ''), fileScope);
       res.json({ ok: true });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -362,7 +366,7 @@ export async function startAgyServer(
     try {
       const cwd = await fileScope.resolve(String(req.query.cwd || defaultCwd));
       const limit = Number(req.query.limit || 25);
-      res.json(await getGitLog(cwd, Number.isFinite(limit) ? limit : 25));
+      res.json(await getGitLog(cwd, Number.isFinite(limit) ? limit : 25, fileScope));
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ isGitRepo: false, commits: [], error: err instanceof Error ? err.message : String(err) });
     }
@@ -371,7 +375,7 @@ export async function startAgyServer(
   app.get('/api/git/commit/:sha', async (req, res) => {
     try {
       const cwd = await fileScope.resolve(String(req.query.cwd || defaultCwd));
-      res.json(await getGitCommitDiff(cwd, String(req.params.sha || '')));
+      res.json(await getGitCommitDiff(cwd, String(req.params.sha || ''), fileScope));
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ sha: '', files: [], error: err instanceof Error ? err.message : String(err) });
     }
@@ -380,7 +384,7 @@ export async function startAgyServer(
   app.get('/api/git/stashes', async (req, res) => {
     try {
       const cwd = await fileScope.resolve(String(req.query.cwd || defaultCwd));
-      res.json(await listGitStashes(cwd));
+      res.json(await listGitStashes(cwd, fileScope));
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ isGitRepo: false, stashes: [], error: err instanceof Error ? err.message : String(err) });
     }
@@ -389,7 +393,7 @@ export async function startAgyServer(
   app.post('/api/git/stash/push', async (req, res) => {
     try {
       const cwd = await fileScope.resolve(String(req.body?.cwd || defaultCwd));
-      await pushGitStash(cwd, typeof req.body?.message === 'string' ? req.body.message : undefined, req.body?.includeUntracked !== false);
+      await pushGitStash(cwd, typeof req.body?.message === 'string' ? req.body.message : undefined, req.body?.includeUntracked !== false, fileScope);
       res.json({ ok: true });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -399,7 +403,7 @@ export async function startAgyServer(
   app.post('/api/git/stash/apply', async (req, res) => {
     try {
       const cwd = await fileScope.resolve(String(req.body?.cwd || defaultCwd));
-      await applyGitStash(cwd, Number(req.body?.index ?? 0), req.body?.pop === true);
+      await applyGitStash(cwd, Number(req.body?.index ?? 0), req.body?.pop === true, fileScope);
       res.json({ ok: true });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -409,7 +413,7 @@ export async function startAgyServer(
   app.post('/api/git/stash/drop', async (req, res) => {
     try {
       const cwd = await fileScope.resolve(String(req.body?.cwd || defaultCwd));
-      await dropGitStash(cwd, Number(req.body?.index ?? 0));
+      await dropGitStash(cwd, Number(req.body?.index ?? 0), fileScope);
       res.json({ ok: true });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -422,7 +426,7 @@ export async function startAgyServer(
       const beforeTree = String(req.body?.beforeTree || '');
       const afterTree = typeof req.body?.afterTree === 'string' ? req.body.afterTree : undefined;
       const paths = Array.isArray(req.body?.paths) ? req.body.paths.filter((p: unknown): p is string => typeof p === 'string') : undefined;
-      const result = await restoreWorktreeSnapshot(cwd, beforeTree, afterTree, paths);
+      const result = await restoreWorktreeSnapshot(cwd, beforeTree, afterTree, paths, fileScope);
       res.json({ ok: true, ...result });
     } catch (err) {
       res.status(gitErrorStatus(err)).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -450,13 +454,22 @@ export async function startAgyServer(
   });
 
   app.get('/api/agy/usage', async (req, res) => {
-    const force = req.query.refresh === '1' || req.query.refresh === 'true';
-    const data = await usage.read({
-      force,
-      staleWhileRevalidate: !force,
-      freshMs: QUOTA_PASSIVE_FRESH_MS,
-    });
-    res.status(data.ok ? 200 : 500).json(data);
+    try {
+      const force = req.query.refresh === '1' || req.query.refresh === 'true';
+      const data = await usage.read({
+        force,
+        staleWhileRevalidate: !force,
+        freshMs: QUOTA_PASSIVE_FRESH_MS,
+      });
+      res.status(data.ok ? 200 : 500).json(data);
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        groups: [],
+        fetchedAt: new Date().toISOString(),
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   });
 
   app.get('/api/fonts/:id', (req, res) => {
@@ -467,7 +480,7 @@ export async function startAgyServer(
     }
     const fullPath = path.join(os.homedir(), 'Library', 'Fonts', LOCAL_FONT_MAP[id]);
     if (!fs.existsSync(fullPath)) {
-      res.status(404).end();
+      res.status(204).setHeader('Cache-Control', 'public, max-age=3600').end();
       return;
     }
     res.setHeader('Content-Type', 'font/ttf');
@@ -500,8 +513,16 @@ export async function startAgyServer(
       const settings = await saveAgySettings(patch);
       res.json({ ok: true, settings });
     } catch (err) {
-      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+      res.status(err instanceof WorkspaceAccessError ? 403 : 500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
+  });
+
+  // Unknown /api/* endpoints always return JSON 404 rather than falling through to index.html
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ ok: false, error: 'Not found' });
   });
 
   // Serve built frontend when dist/ exists
@@ -521,7 +542,13 @@ export async function startAgyServer(
     }
   }
 
+  const sessionCwds = new Map<string, string>();
+  const sessionPromptQueues = new Map<string, Promise<void>>();
+
   acp.on('status', (status) => {
+    if (status && (status as { sessionsInvalidated?: boolean }).sessionsInvalidated) {
+      sessionCwds.clear();
+    }
     broadcast({ type: 'acp_status', ...status });
   });
 
@@ -543,7 +570,18 @@ export async function startAgyServer(
     }
   }
 
-  const sessionCwds = new Map<string, string>();
+  function runSerializedPrompt(sessionId: string, fn: () => Promise<void>): Promise<void> {
+    const prev = sessionPromptQueues.get(sessionId) ?? Promise.resolve();
+    const next = prev.catch(() => {}).then(fn);
+    const tail = next.then(() => {}, () => {});
+    sessionPromptQueues.set(sessionId, tail);
+    void tail.finally(() => {
+      if (sessionPromptQueues.get(sessionId) === tail) {
+        sessionPromptQueues.delete(sessionId);
+      }
+    });
+    return next;
+  }
 
   wss.on('connection', (ws) => {
     let unwatchSwarm: (() => void) | null = null;
@@ -562,6 +600,7 @@ export async function startAgyServer(
         return;
       }
       unwatchSwarm = swarmWatcher.subscribe(nextId, (swarm) => {
+        if (watchedSwarmSessionId !== nextId) return;
         sendTo(ws, { type: 'swarm_state', sessionId: nextId, swarm });
       });
     };
@@ -626,6 +665,7 @@ export async function startAgyServer(
           const cwd = standalone
             ? await createStandaloneWorkspaceDir(standaloneRoot)
             : String(msg.cwd || defaultCwd);
+          await assertPermittedWorkspaceRoot(cwd, standaloneRoot);
           const result = await acp.newSession(cwd);
           await fileScope.approve(cwd);
           if (typeof result?.sessionId === 'string') sessionCwds.set(result.sessionId, cwd);
@@ -644,16 +684,22 @@ export async function startAgyServer(
           const sessions = summaries.map((s) => {
             const custom = sessionTitles[s.sessionId];
             const fallback = typeof s.title === 'string' && s.title.trim() ? s.title : 'Untitled session';
+            const decodedCwd = decodeCwd(s.cwd || '');
+            if (s.sessionId && decodedCwd && !acp.isSessionDeleted(s.sessionId)) {
+              sessionCwds.set(s.sessionId, decodedCwd);
+            }
             return {
               ...s,
-              cwd: decodeCwd(s.cwd || ''),
+              cwd: decodedCwd,
               title: custom || fallback,
             };
           });
-          void pruneEmptyStandaloneDirs(
-            [...sessionCwds.values(), ...sessions.map((s) => s.cwd)],
-            standaloneRoot
-          ).catch(() => {});
+          if (!cwd) {
+            void pruneEmptyStandaloneDirs(
+              [...sessionCwds.values(), ...sessions.map((s) => s.cwd)],
+              standaloneRoot
+            ).catch(() => {});
+          }
           sendTo(ws, { type: 'session_list', sessions, lastUsedSessions, sessionTitles, reqId: clientReqId });
           return;
         }
@@ -669,9 +715,28 @@ export async function startAgyServer(
         if (type === 'delete_session') {
           const sessionId = typeof msg.sessionId === 'string' ? msg.sessionId.trim() : '';
           if (!sessionId) throw new Error('Missing session ID');
-          const sessionCwd = sessionCwds.get(sessionId) || (typeof msg.cwd === 'string' ? msg.cwd : '');
-          acp.cancelTurn(sessionId);
-          await deleteSavedConversation(sessionId);
+          let sessionCwd = sessionCwds.get(sessionId) || '';
+          if (!sessionCwd) {
+            try {
+              const listed = await acp.listSessions();
+              const summaries = (listed.sessions ?? []) as Array<{ sessionId?: string; cwd?: string }>;
+              const match = summaries.find((s) => s && s.sessionId === sessionId);
+              if (match && typeof match.cwd === 'string' && match.cwd.trim()) {
+                sessionCwd = decodeCwd(match.cwd);
+              }
+            } catch {
+              // Best-effort lookup; never fall back to client-supplied msg.cwd
+            }
+          }
+          acp.markSessionDeleted(sessionId);
+          try {
+            acp.cancelTurn(sessionId);
+            await acp.closeSession(sessionId);
+            await deleteSavedConversation(sessionId);
+          } catch (err) {
+            acp.unmarkSessionDeleted(sessionId);
+            throw err;
+          }
           await cleanupDeletedSessionMetadata(sessionId).catch(() => {});
           sessionCwds.delete(sessionId);
           if (sessionCwd && isStandaloneCwd(sessionCwd, standaloneRoot)) {
@@ -682,7 +747,7 @@ export async function startAgyServer(
         }
 
         if (type === 'remember_session') {
-          if (typeof msg.cwd === 'string' && typeof msg.sessionId === 'string') {
+          if (typeof msg.cwd === 'string' && typeof msg.sessionId === 'string' && !acp.isSessionDeleted(msg.sessionId)) {
             await rememberSession(msg.cwd, msg.sessionId);
           }
           return;
@@ -691,6 +756,7 @@ export async function startAgyServer(
         if (type === 'session_load') {
           const sessionId = String(msg.sessionId || '');
           const cwd = String(msg.cwd || defaultCwd);
+          await assertPermittedWorkspaceRoot(cwd, standaloneRoot);
           const result = await acp.loadSession(sessionId, cwd, msg.useStartupMode === true);
           await fileScope.approve(cwd);
           if (sessionId) sessionCwds.set(sessionId, cwd);
@@ -701,6 +767,7 @@ export async function startAgyServer(
         if (type === 'session_fork') {
           const sessionId = String(msg.sessionId || '');
           const requestedCwd = String(msg.cwd || defaultCwd);
+          await assertPermittedWorkspaceRoot(requestedCwd, standaloneRoot);
           const standalone = isStandaloneCwd(requestedCwd, standaloneRoot);
           const cwd = standalone
             ? await createStandaloneWorkspaceDir(standaloneRoot)
@@ -717,14 +784,14 @@ export async function startAgyServer(
           const configId = String(msg.configId || '');
           const value = String(msg.value || '');
           const result = await acp.setConfigOption(sessionId, configId, value);
-          sendTo(ws, { type: 'config_updated', sessionId, result, reqId: clientReqId });
+          broadcast({ type: 'config_updated', sessionId, result, reqId: clientReqId });
           return;
         }
 
         if (type === 'recover_auto_mode') {
           const sessionId = String(msg.sessionId || '');
           const recovery = await acp.recoverAutoMode(sessionId);
-          sendTo(ws, {
+          broadcast({
             type: 'auto_mode_recovery',
             sessionId,
             ok: recovery.ok,
@@ -735,50 +802,59 @@ export async function startAgyServer(
         }
 
         if (type === 'prompt') {
-          const sessionId = String(msg.sessionId || '');
-          const promptBlocks = (msg.prompt ?? []) as Array<Record<string, unknown>>;
+          const sessionId = typeof msg.sessionId === 'string' ? msg.sessionId.trim() : '';
+          if (!sessionId) throw new Error('Missing session ID');
+          if (!Array.isArray(msg.prompt) || msg.prompt.length === 0) {
+            throw new Error('Invalid prompt payload');
+          }
+          const promptBlocks = msg.prompt as Array<Record<string, unknown>>;
           const promptCwd = typeof msg.cwd === 'string' && msg.cwd ? msg.cwd : sessionCwds.get(sessionId);
           const shouldCaptureDiff = msg.captureDiff === true && Boolean(promptCwd);
           const includeUntracked = msg.includeUntracked !== false;
 
-          let resolvedCwd: string | null = null;
-          let beforeSnapshot = null;
-          if (shouldCaptureDiff && promptCwd) {
-            try {
-              resolvedCwd = await fileScope.resolve(promptCwd);
-              beforeSnapshot = await captureWorktreeSnapshot(resolvedCwd, includeUntracked);
-            } catch {
-              beforeSnapshot = null;
+          await runSerializedPrompt(sessionId, async () => {
+            if (acp.isSessionDeleted(sessionId)) {
+              throw new Error('Session has been deleted');
             }
-          }
-
-          sendTo(ws, { type: 'turn_started', sessionId, reqId: clientReqId });
-          const result = await acp.sendPrompt(sessionId, promptBlocks);
-
-          let turnDiff = null;
-          if (beforeSnapshot && resolvedCwd) {
-            const afterSnapshot = await captureWorktreeSnapshot(resolvedCwd, includeUntracked);
-            if (afterSnapshot) {
-              turnDiff = await diffWorktreeSnapshots(beforeSnapshot, afterSnapshot).catch(() => null);
+            let resolvedCwd: string | null = null;
+            let beforeSnapshot = null;
+            if (shouldCaptureDiff && promptCwd) {
+              try {
+                resolvedCwd = await fileScope.resolve(promptCwd);
+                beforeSnapshot = await captureWorktreeSnapshot(resolvedCwd, includeUntracked, fileScope);
+              } catch {
+                beforeSnapshot = null;
+              }
             }
-          }
 
-          sendTo(ws, {
-            type: 'turn_finished',
-            sessionId,
-            result,
-            turnDiff,
-            cwd: resolvedCwd || promptCwd,
-            reqId: clientReqId,
+            broadcast({ type: 'turn_started', sessionId, reqId: clientReqId });
+            const result = await acp.sendPrompt(sessionId, promptBlocks);
+
+            let turnDiff = null;
+            if (beforeSnapshot && resolvedCwd) {
+              const afterSnapshot = await captureWorktreeSnapshot(resolvedCwd, includeUntracked, fileScope);
+              if (afterSnapshot) {
+                turnDiff = await diffWorktreeSnapshots(beforeSnapshot, afterSnapshot).catch(() => null);
+              }
+            }
+
+            broadcast({
+              type: 'turn_finished',
+              sessionId,
+              result,
+              turnDiff,
+              cwd: resolvedCwd || promptCwd,
+              reqId: clientReqId,
+            });
+            schedulePostTurnQuotaRefresh();
           });
-          schedulePostTurnQuotaRefresh();
           return;
         }
 
         if (type === 'cancel') {
           const sessionId = String(msg.sessionId || '');
           acp.cancelTurn(sessionId);
-          sendTo(ws, { type: 'turn_cancelled', sessionId, reqId: clientReqId });
+          broadcast({ type: 'turn_cancelled', sessionId, reqId: clientReqId });
           return;
         }
 
@@ -793,13 +869,18 @@ export async function startAgyServer(
           return;
         }
       } catch (err) {
-        sendTo(ws, {
+        const errorEvent = {
           type: 'error',
           action: type,
           sessionId: msg.sessionId,
           reqId: clientReqId,
           message: err instanceof Error ? err.message : String(err),
-        });
+        };
+        if (type === 'prompt' || type === 'cancel') {
+          broadcast(errorEvent);
+        } else {
+          sendTo(ws, errorEvent);
+        }
       }
     });
   });

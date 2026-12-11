@@ -1,4 +1,69 @@
-import { NEW_SESSION_MODE, type ConfigOption, type SlashCommandItem } from '../types/acp';
+import {
+  NEW_SESSION_MODE,
+  type ConfigOption,
+  type SlashCommandItem,
+  type SlashCommandKind,
+} from '../types/acp';
+
+export const ACP_WORKFLOW_COMMAND_NAMES = new Set([
+  'goal',
+  'compact',
+  'schedule',
+  'browser',
+  'plan',
+  'grill-me',
+  'teamwork',
+  'learn',
+  'boost',
+  'swarm',
+]);
+
+export function classifySlashCommand(
+  cmd: Pick<SlashCommandItem, 'name' | 'source' | 'kind'>,
+): SlashCommandKind {
+  if (cmd.kind === 'skill' || cmd.kind === 'command' || cmd.kind === 'tui') {
+    return cmd.kind;
+  }
+  if (cmd.source === 'tui') return 'tui';
+  if (ACP_WORKFLOW_COMMAND_NAMES.has(cmd.name.toLowerCase())) return 'command';
+  return 'skill';
+}
+
+export function slashCommandBadgeMeta(kind: SlashCommandKind): { label: string; glyph: string } {
+  if (kind === 'skill') return { label: 'SKILL', glyph: '✦' };
+  if (kind === 'command') return { label: 'CMD', glyph: '◈' };
+  return { label: 'TUI', glyph: '▪' };
+}
+
+/**
+ * Peels leading `/<known-command> ` tokens from raw composer text so typing a
+ * space after a known skill or command (or editing a queued prompt) materializes
+ * interactive command pills while preserving the remaining prompt text.
+ */
+export function extractLeadingSlashCommands(
+  raw: string,
+  catalog: SlashCommandItem[],
+): { extracted: SlashCommandItem[]; remainder: string } {
+  if (!raw.startsWith('/') || catalog.length === 0) {
+    return { extracted: [], remainder: raw };
+  }
+  const byName = new Map<string, SlashCommandItem>();
+  for (const item of catalog) {
+    const key = item.name.toLowerCase();
+    if (!byName.has(key)) byName.set(key, item);
+  }
+  const extracted: SlashCommandItem[] = [];
+  let rest = raw;
+  while (rest.startsWith('/')) {
+    const match = /^\/([a-z0-9:._-]+)([ \t]+)([\s\S]*)$/i.exec(rest);
+    if (!match) break;
+    const found = byName.get(match[1].toLowerCase());
+    if (!found) break;
+    extracted.push({ ...found, kind: classifySlashCommand(found) });
+    rest = match[3];
+  }
+  return { extracted, remainder: rest };
+}
 
 export const DEFAULT_CONFIG_OPTIONS: ConfigOption[] = [
   {
@@ -92,12 +157,12 @@ export const TUI_LOCAL_COMMANDS: SlashCommandItem[] = [
 ];
 
 export const DEFAULT_ACP_COMMANDS: SlashCommandItem[] = [
-  { name: 'plan', description: 'Design a rigorous implementation plan before modifying files', source: 'acp' },
-  { name: 'compact', description: 'Compress conversation history into a clean checkpoint', source: 'acp' },
-  { name: 'goal', description: 'Run autonomously until the stated goal is fully verified', source: 'acp' },
-  { name: 'grill-me', description: 'Align on design trade-offs through a quick structured interview', source: 'acp' },
-  { name: 'boost', description: 'Deep multi-perspective reasoning with rigorous verification', source: 'acp' },
-  { name: 'teamwork', description: 'Coordinate parallel subagents across independent tasks', source: 'acp' },
-  { name: 'swarm', description: 'Coordinate a swarm team (/swarm <goal> or /swarm board)', source: 'acp' },
-  { name: 'schedule', description: 'Set up a recurring cron check or delayed timer', source: 'acp' },
+  { name: 'plan', description: 'Design a rigorous implementation plan before modifying files', source: 'acp', kind: 'command' },
+  { name: 'compact', description: 'Compress conversation history into a clean checkpoint', source: 'acp', kind: 'command' },
+  { name: 'goal', description: 'Run autonomously until the stated goal is fully verified', source: 'acp', kind: 'command' },
+  { name: 'grill-me', description: 'Align on design trade-offs through a quick structured interview', source: 'acp', kind: 'command' },
+  { name: 'boost', description: 'Deep multi-perspective reasoning with rigorous verification', source: 'acp', kind: 'command' },
+  { name: 'teamwork', description: 'Coordinate parallel subagents across independent tasks', source: 'acp', kind: 'command' },
+  { name: 'swarm', description: 'Coordinate a swarm team (/swarm <goal> or /swarm board)', source: 'acp', kind: 'command' },
+  { name: 'schedule', description: 'Set up a recurring cron check or delayed timer', source: 'acp', kind: 'command' },
 ];

@@ -14,6 +14,35 @@ export function isInstantMotion(): boolean {
   return shell?.dataset.fx === 'off';
 }
 
+export type PresenceStep =
+  | { type: 'idle' }
+  | { type: 'set'; phase: PresencePhase }
+  | { type: 'timer'; nextPhase: 'open' | 'closed'; delayMs: number };
+
+export function nextPresenceStep(
+  open: boolean,
+  phase: PresencePhase,
+  instant: boolean,
+  enterMs: number,
+  exitMs: number
+): PresenceStep {
+  if (open) {
+    if (instant) {
+      return phase !== 'open' ? { type: 'set', phase: 'open' } : { type: 'idle' };
+    }
+    if (phase === 'open') return { type: 'idle' };
+    if (phase !== 'entering') return { type: 'set', phase: 'entering' };
+    return { type: 'timer', nextPhase: 'open', delayMs: enterMs };
+  }
+
+  if (instant) {
+    return phase !== 'closed' ? { type: 'set', phase: 'closed' } : { type: 'idle' };
+  }
+  if (phase === 'closed') return { type: 'idle' };
+  if (phase !== 'exiting') return { type: 'set', phase: 'exiting' };
+  return { type: 'timer', nextPhase: 'closed', delayMs: exitMs };
+}
+
 /**
  * Keeps an interactive popup, modal, or floating control mounted briefly while
  * its CLI shutter exit animation runs, and unmounts immediately under reduced
@@ -27,44 +56,17 @@ export function usePresence(
   const [phase, setPhase] = useState<PresencePhase>(() =>
     open ? (isInstantMotion() ? 'open' : 'entering') : 'closed'
   );
-  const prevOpen = useRef(open);
-  const initialized = useRef(false);
 
   useLayoutEffect(() => {
-    const instant = isInstantMotion();
-    if (!initialized.current) {
-      initialized.current = true;
-      prevOpen.current = open;
-      if (open) {
-        if (instant) {
-          setPhase('open');
-          return;
-        }
-        setPhase('entering');
-        const timer = window.setTimeout(() => setPhase('open'), enterMs);
-        return () => window.clearTimeout(timer);
-      }
+    const step = nextPresenceStep(open, phase, isInstantMotion(), enterMs, exitMs);
+    if (step.type === 'idle') return;
+    if (step.type === 'set') {
+      setPhase(step.phase);
       return;
     }
-
-    if (open === prevOpen.current) return;
-    prevOpen.current = open;
-
-    if (instant) {
-      setPhase(open ? 'open' : 'closed');
-      return;
-    }
-
-    if (open) {
-      setPhase('entering');
-      const timer = window.setTimeout(() => setPhase('open'), enterMs);
-      return () => window.clearTimeout(timer);
-    }
-
-    setPhase('exiting');
-    const timer = window.setTimeout(() => setPhase('closed'), exitMs);
+    const timer = window.setTimeout(() => setPhase(step.nextPhase), step.delayMs);
     return () => window.clearTimeout(timer);
-  }, [open, enterMs, exitMs]);
+  }, [open, phase, enterMs, exitMs]);
 
   const effectivePhase: PresencePhase = open
     ? phase === 'exiting' || phase === 'closed'

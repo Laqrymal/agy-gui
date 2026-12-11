@@ -65,12 +65,32 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const paletteRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (open) {
+      previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setQuery('');
       setActiveIdx(0);
-      window.setTimeout(() => inputRef.current?.focus(), 10);
+      focusTimerRef.current = window.setTimeout(() => {
+        focusTimerRef.current = null;
+        inputRef.current?.focus();
+      }, 10);
+      return () => {
+        if (focusTimerRef.current !== null) {
+          window.clearTimeout(focusTimerRef.current);
+          focusTimerRef.current = null;
+        }
+      };
+    } else if (previousFocusRef.current) {
+      const prev = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (prev.isConnected) {
+        prev.focus({ preventScroll: true });
+      }
     }
   }, [open]);
 
@@ -144,12 +164,61 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     setActiveIdx(0);
   }, [query]);
 
+  useEffect(() => {
+    setActiveIdx((prev) => (items.length === 0 ? 0 : Math.min(prev, items.length - 1)));
+  }, [items.length]);
+
+  const safeActiveIdx = items.length === 0 ? -1 : Math.min(activeIdx, items.length - 1);
+
+  useEffect(() => {
+    if (!open || safeActiveIdx < 0) return;
+    const activeEl = listRef.current?.querySelector<HTMLElement>('[data-active="true"]');
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [open, safeActiveIdx]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && paletteRef.current) {
+        const focusables = Array.from(
+          paletteRef.current.querySelectorAll<HTMLElement>(
+            'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          const active = document.activeElement;
+          if (e.shiftKey) {
+            if (active === first || !paletteRef.current.contains(active)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else if (active === last || !paletteRef.current.contains(active)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [open, onClose]);
+
   const { mounted, phase } = usePresence(open, 130, 170);
   if (!mounted) return null;
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       onClose();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -159,7 +228,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       setActiveIdx((i) => (items.length ? (i - 1 + items.length) % items.length : 0));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const chosen = items[activeIdx];
+      const chosen = safeActiveIdx >= 0 ? items[safeActiveIdx] : undefined;
       if (chosen) {
         chosen.run();
         onClose();
@@ -177,6 +246,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       aria-label="Command palette"
     >
       <div
+        ref={paletteRef}
         className="command-palette tty-popup"
         data-presence={phase}
         onClick={(e) => e.stopPropagation()}
@@ -191,11 +261,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="fzf commands & sessions…"
+            aria-label="Filter commands and sessions"
           />
           <span className="keycap">ESC</span>
         </div>
 
-        <div className="palette-list">
+        <div ref={listRef} className="palette-list">
           {items.length === 0 ? (
             <div style={{ padding: '14px 10px', fontSize: 11.5, color: 'var(--fg-dim)', textAlign: 'center' }}>
               (0 matches)
@@ -206,7 +277,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 key={item.id}
                 type="button"
                 className="palette-item"
-                data-active={idx === activeIdx}
+                data-active={idx === safeActiveIdx}
                 onMouseEnter={() => setActiveIdx(idx)}
                 onClick={() => {
                   item.run();
@@ -214,7 +285,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 }}
               >
                 <span className="palette-item-left">
-                  <span style={{ fontWeight: 700 }}>{idx === activeIdx ? '❯' : ' '}</span>
+                  <span style={{ fontWeight: 700 }}>{idx === safeActiveIdx ? '❯' : ' '}</span>
                   <span style={{ opacity: 0.72, fontSize: 10.5 }}>[{item.tag}]</span>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {item.label}

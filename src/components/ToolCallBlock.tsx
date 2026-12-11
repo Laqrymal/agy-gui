@@ -114,7 +114,11 @@ export const ToolCallBlock = React.memo(({ tool, globalExpanded }: ToolCallBlock
   const previousGlobalExpanded = useRef(globalExpanded);
   const [justCompleted, setJustCompleted] = useState(false);
   const prevStatus = useRef(tool.status);
-  const [elapsedMs, setElapsedMs] = useState(() => (tool.completedAt ?? Date.now()) - tool.startedAt);
+  const [elapsedMs, setElapsedMs] = useState<number | null>(() => {
+    if (tool.completedAt !== undefined) return Math.max(0, tool.completedAt - tool.startedAt);
+    if (tool.status === 'in_progress') return Math.max(0, Date.now() - tool.startedAt);
+    return null;
+  });
 
   useEffect(() => {
     if (globalExpanded !== previousGlobalExpanded.current && globalExpanded !== null) {
@@ -137,12 +141,13 @@ export const ToolCallBlock = React.memo(({ tool, globalExpanded }: ToolCallBlock
 
   useEffect(() => {
     if (tool.status === 'in_progress') {
+      setElapsedMs(Math.max(0, Date.now() - tool.startedAt));
       const id = window.setInterval(() => {
-        setElapsedMs(Date.now() - tool.startedAt);
+        setElapsedMs(Math.max(0, Date.now() - tool.startedAt));
       }, 100);
       return () => window.clearInterval(id);
     }
-    if (tool.completedAt) {
+    if (tool.completedAt !== undefined) {
       setElapsedMs(Math.max(10, tool.completedAt - tool.startedAt));
     }
   }, [tool.status, tool.startedAt, tool.completedAt]);
@@ -173,7 +178,12 @@ export const ToolCallBlock = React.memo(({ tool, globalExpanded }: ToolCallBlock
 
   const details = useMemo(() => tool.outputParts.filter(part => part.type !== 'image'), [tool.outputParts]);
   const hasExpandableBody = details.length > 0;
-  const durationLabel = elapsedMs >= 1000 ? `${(elapsedMs / 1000).toFixed(1)}s` : `${Math.round(elapsedMs)}ms`;
+  const durationLabel =
+    elapsedMs === null
+      ? null
+      : elapsedMs >= 1000
+        ? `${(elapsedMs / 1000).toFixed(1)}s`
+        : `${Math.round(elapsedMs)}ms`;
 
   return (
     <div className="tui-tool tty-branch">
@@ -210,7 +220,7 @@ export const ToolCallBlock = React.memo(({ tool, globalExpanded }: ToolCallBlock
         )}
 
         <span className="tool-meta-right tabular">
-          <span>[{durationLabel}]</span>
+          {durationLabel && <span>[{durationLabel}]</span>}
           {hasExpandableBody && (
             <span style={{ color: 'var(--fg-dim)' }}>{open ? '[-]' : '[+]'}</span>
           )}

@@ -63,8 +63,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setHeaderTick((n) => n + 1);
   }, []);
 
+  useEffect(() => {
+    if (methods.length > 0 && !methods.some((m) => m.id === selectedId)) {
+      setSelectedId(methods[0].id);
+    }
+  }, [methods, selectedId]);
+
   const handleLogin = async (methodId: string) => {
-    if (busyMethod) return;
+    if (busyMethod || status?.cliMissing) return;
     if (previewOnly) {
       onAuthenticated();
       return;
@@ -88,11 +94,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       });
       if (methodId === 'gemini-api-key') setApiKey('');
       const res = await login;
-      const data = (await res.json()) as AuthStatusResponse;
-      if (data.authenticated) {
+      let data: (AuthStatusResponse & { error?: string }) | null = null;
+      try {
+        data = (await res.json()) as AuthStatusResponse & { error?: string };
+      } catch {
+        data = null;
+      }
+      if (res.ok && data?.authenticated) {
         onAuthenticated();
       } else {
-        setErrorMsg(data.reason || 'Authentication did not complete. Please try again.');
+        setErrorMsg(
+          data?.reason ||
+            data?.error ||
+            (!res.ok
+              ? `Authentication failed (HTTP ${res.status}).`
+              : 'Authentication did not complete. Please try again.')
+        );
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to reach local Antigravity bridge.');
@@ -106,7 +123,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      if (busyMethod) return;
+      if (busyMethod || status?.cliMissing) return;
       const idx = Number(e.key) - 1;
       if (idx >= 0 && idx < methods.length && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
@@ -120,7 +137,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [methods, busyMethod, apiKey, previewOnly]);
+  }, [methods, busyMethod, apiKey, previewOnly, status?.cliMissing]);
 
   const versionText = status?.agentInfo?.version
     ? `agy acp v${status.agentInfo.version}`
@@ -203,15 +220,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       type="password"
                       className="settings-input"
                       value={apiKey}
+                      disabled={Boolean(busyMethod) || Boolean(status?.cliMissing)}
                       onChange={(e) => setApiKey(e.target.value)}
                       placeholder="AIza…"
+                      aria-label="Gemini API key"
                       autoFocus
                     />
                     <button
                       type="submit"
                       className="settings-seg-btn"
                       data-active="true"
-                      disabled={Boolean(busyMethod)}
+                      disabled={Boolean(busyMethod) || Boolean(status?.cliMissing)}
                     >
                       sign in
                     </button>
@@ -225,7 +244,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         {busyMethod && (
           <div className="login-feedback">
             <BlossomSpinner />
-            <TerminalShimmerText text="Waiting for authentication in browser…" />
+            <TerminalShimmerText
+              text={
+                busyMethod === 'gemini-api-key'
+                  ? 'Verifying Gemini API key…'
+                  : 'Waiting for authentication in browser…'
+              }
+            />
           </div>
         )}
 

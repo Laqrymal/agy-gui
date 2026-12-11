@@ -6,12 +6,50 @@ const BLOSSOM_FRAMES = ['·', '✢', '✳', '∗', '✻', '✽', '✻', '∗', '
 const WAVE_LEVELS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const DECODE_GLYPHS = '░▒▓█/─+:=*#';
 
+export function isMotionDisabled(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return true;
+  if (document.hidden) return true;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+  if (document.querySelector('.app-shell')?.getAttribute('data-fx') === 'off') return true;
+  return false;
+}
+
+export function useMotionAllowed(): boolean {
+  const [allowed, setAllowed] = useState(() => !isMotionDisabled());
+
+  useEffect(() => {
+    const sync = () => setAllowed(!isMotionDisabled());
+    sync();
+
+    document.addEventListener('visibilitychange', sync);
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    mq?.addEventListener?.('change', sync);
+
+    let observer: MutationObserver | null = null;
+    const shell = document.querySelector('.app-shell');
+    if (shell && typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver(sync);
+      observer.observe(shell, { attributes: true, attributeFilter: ['data-fx'] });
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      mq?.removeEventListener?.('change', sync);
+      observer?.disconnect();
+    };
+  }, []);
+
+  return allowed;
+}
+
 export const BrailleSpinner: React.FC<{ className?: string }> = ({ className }) => {
+  const motionAllowed = useMotionAllowed();
   const [frame, setFrame] = useState(0);
   useEffect(() => {
+    if (!motionAllowed) return;
     const id = window.setInterval(() => setFrame((f) => (f + 1) % BRAILLE_FRAMES.length), 75);
     return () => window.clearInterval(id);
-  }, []);
+  }, [motionAllowed]);
   return (
     <span className={className} aria-hidden="true">
       {BRAILLE_FRAMES[frame]}
@@ -20,11 +58,13 @@ export const BrailleSpinner: React.FC<{ className?: string }> = ({ className }) 
 };
 
 export const BlossomSpinner: React.FC<{ className?: string }> = ({ className }) => {
+  const motionAllowed = useMotionAllowed();
   const [frame, setFrame] = useState(0);
   useEffect(() => {
+    if (!motionAllowed) return;
     const id = window.setInterval(() => setFrame((f) => (f + 1) % BLOSSOM_FRAMES.length), 280);
     return () => window.clearInterval(id);
-  }, []);
+  }, [motionAllowed]);
   return (
     <span className={className || 'tty-blossom-spinner'} aria-hidden="true">
       {BLOSSOM_FRAMES[frame]}
@@ -33,13 +73,14 @@ export const BlossomSpinner: React.FC<{ className?: string }> = ({ className }) 
 };
 
 export const ActivityWaveform: React.FC<{ active: boolean }> = ({ active }) => {
+  const motionAllowed = useMotionAllowed();
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || !motionAllowed) return;
     const id = window.setInterval(() => setTick((t) => t + 1), 260);
     return () => window.clearInterval(id);
-  }, [active]);
+  }, [active, motionAllowed]);
 
   const bars = active
     ? Array.from({ length: 8 }, (_, idx) => {
@@ -62,25 +103,25 @@ export const ActivityWaveform: React.FC<{ active: boolean }> = ({ active }) => {
 
 export const TerminalShimmerText: React.FC<{ text: string }> = ({ text }) => {
   // Subtle character-cell luminance wave (pure foreground tone, no background box)
+  const motionAllowed = useMotionAllowed();
   const [cursor, setCursor] = useState(0);
 
   useEffect(() => {
     setCursor(0);
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
+    if (!motionAllowed) return;
 
     const span = text.length + 14; // calm rest between passes
     const id = window.setInterval(() => {
       setCursor((c) => (c + 1) % span);
     }, 115);
     return () => window.clearInterval(id);
-  }, [text]);
+  }, [text, motionAllowed]);
 
   return (
     <span className="tty-shimmer-text" aria-label={text}>
       {Array.from(text).map((ch, idx) => {
         const dist = Math.abs(idx - cursor);
-        const lvl = dist <= 1 ? '2' : dist <= 3 ? '1' : '0';
+        const lvl = motionAllowed ? (dist <= 1 ? '2' : dist <= 3 ? '1' : '0') : '0';
         return (
           <span key={idx} className="tty-shimmer-ch" data-lvl={lvl} aria-hidden="true">
             {ch}
@@ -92,11 +133,11 @@ export const TerminalShimmerText: React.FC<{ text: string }> = ({ text }) => {
 };
 
 export const DecodeText: React.FC<{ text: string; trigger?: number }> = ({ text, trigger = 0 }) => {
+  const motionAllowed = useMotionAllowed();
   const [rendered, setRendered] = useState(text);
 
   useEffect(() => {
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
+    if (!motionAllowed) {
       setRendered(text);
       return;
     }
@@ -122,9 +163,13 @@ export const DecodeText: React.FC<{ text: string; trigger?: number }> = ({ text,
     }, 34);
 
     return () => window.clearInterval(id);
-  }, [text, trigger]);
+  }, [text, trigger, motionAllowed]);
 
-  return <>{rendered}</>;
+  return (
+    <span aria-label={text}>
+      <span aria-hidden="true">{rendered}</span>
+    </span>
+  );
 };
 
 export function renderAsciiBar(pct: number, width = 12): string {

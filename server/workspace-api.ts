@@ -105,16 +105,92 @@ export class WorkspaceAccessError extends Error {
   }
 }
 
+function comparablePath(p: string): string {
+  const resolved = path.resolve(p);
+  return process.platform === 'darwin' ? resolved.normalize('NFC').toLowerCase() : resolved;
+}
+
 function isWithin(root: string, target: string): boolean {
-  const relative = path.relative(root, target);
+  const relative = path.relative(comparablePath(root), comparablePath(target));
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 }
 
-function isProtected(root: string, target: string): boolean {
-  // A case-insensitive macOS volume may spell the same directory more than one way.
-  return process.platform === 'darwin'
-    ? isWithin(root.toLowerCase(), target.toLowerCase())
-    : isWithin(root, target);
+function isFilesystemRoot(target: string): boolean {
+  const resolved = path.resolve(target);
+  return path.dirname(resolved) === resolved;
+}
+
+async function resolveRealPrefix(target: string): Promise<string> {
+  const abs = path.resolve(target);
+  try {
+    return await fs.realpath(abs);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return abs;
+  }
+  const parent = path.dirname(abs);
+  if (parent === abs) return abs;
+  return path.join(await resolveRealPrefix(parent), path.basename(abs));
+}
+
+function isProtectedLexical(candidate: string, home: string, standaloneRoot: string): boolean {
+  const sshRoot = path.join(home, '.ssh');
+  if (isWithin(sshRoot, candidate)) return true;
+  const geminiRoot = path.join(home, '.gemini');
+  if (isWithin(geminiRoot, candidate)) {
+    return !isStandaloneCwd(candidate, standaloneRoot);
+  }
+  return false;
+}
+
+async function isProtectedCanonical(realTarget: string, standaloneRoot: string): Promise<boolean> {
+  const home = os.homedir();
+  const homeReal = await fs.realpath(home).catch(() => path.resolve(home));
+  const sshPath = path.join(home, '.ssh');
+  const sshReal = await fs.realpath(sshPath).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return path.join(homeReal, '.ssh');
+  });
+  if (isWithin(sshReal, realTarget)) return true;
+
+  const geminiPath = path.join(home, '.gemini');
+  const geminiReal = await fs.realpath(geminiPath).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return path.join(homeReal, '.gemini');
+  });
+  if (isWithin(geminiReal, realTarget)) {
+    const standaloneReal = await resolveRealPrefix(standaloneRoot);
+    return !isStandaloneCwd(realTarget, standaloneReal);
+  }
+  return false;
+}
+
+export async function isProtectedPath(candidate: string, standaloneRoot = getStandaloneRoot()): Promise<boolean> {
+  const abs = path.resolve(candidate);
+  const home = os.homedir();
+  if (isProtectedLexical(abs, home, standaloneRoot)) return true;
+  const real = await resolveRealPrefix(abs);
+  return isProtectedCanonical(real, standaloneRoot);
+}
+
+export async function assertPermittedWorkspaceRoot(
+  cwd: string,
+  standaloneRoot = getStandaloneRoot()
+): Promise<string> {
+  if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) {
+    throw new WorkspaceAccessError();
+  }
+  const resolved = path.resolve(cwd);
+  if (isFilesystemRoot(resolved)) {
+    throw new WorkspaceAccessError();
+  }
+  if (await isProtectedPath(resolved, standaloneRoot)) {
+    throw new WorkspaceAccessError();
+  }
+  const real = await resolveRealPrefix(resolved);
+  if (isFilesystemRoot(real)) {
+    throw new WorkspaceAccessError();
+  }
+  return real;
 }
 
 export class WorkspaceFileScope {
@@ -122,32 +198,38 @@ export class WorkspaceFileScope {
   constructor(private readonly defaultCwd: string) {}
 
   async approve(cwd: string): Promise<void> {
-    const real = await fs.realpath(cwd);
+    if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) throw new WorkspaceAccessError();
+    const resolved = path.resolve(cwd);
+    const standaloneRoot = getStandaloneRoot();
+    if (isFilesystemRoot(resolved) || isProtectedLexical(resolved, os.homedir(), standaloneRoot)) {
+      throw new WorkspaceAccessError();
+    }
+    const real = await fs.realpath(resolved);
+    if (isFilesystemRoot(real) || (await isProtectedCanonical(real, standaloneRoot))) {
+      throw new WorkspaceAccessError();
+    }
     if (!(await fs.stat(real)).isDirectory()) throw new Error('Not a workspace directory');
     this.openedRoots.add(real);
   }
 
   async resolve(candidate: string): Promise<string> {
-    if (!path.isAbsolute(candidate)) throw new WorkspaceAccessError();
+    if (typeof candidate !== 'string' || !path.isAbsolute(candidate)) throw new WorkspaceAccessError();
     const home = os.homedir();
-    const protectedPaths = ['.ssh', '.gemini'].map((name) => path.join(home, name));
-    if (protectedPaths.some((p) => isProtected(p, candidate))) throw new WorkspaceAccessError();
+    const standaloneRoot = getStandaloneRoot();
+    if (isProtectedLexical(candidate, home, standaloneRoot)) throw new WorkspaceAccessError();
     const real = await fs.realpath(candidate);
-    const homeReal = await fs.realpath(home);
-    for (const protectedPath of protectedPaths) {
-      const protectedReal = await fs.realpath(protectedPath).catch((error) => {
-        if (error.code !== 'ENOENT') throw error;
-        return path.join(homeReal, path.basename(protectedPath));
-      });
-      if (isProtected(protectedReal, real)) throw new WorkspaceAccessError();
-    }
+    if (await isProtectedCanonical(real, standaloneRoot)) throw new WorkspaceAccessError();
     if ([...this.openedRoots].some((root) => isWithin(root, real))) return real;
-    const gui = await readJsonStrict(GUI_SETTINGS_PATH);
-    for (const root of [this.defaultCwd, ...asStringArray(gui.workspaces)]) {
+    if (path.isAbsolute(this.defaultCwd)) {
+      const defaultReal = await fs.realpath(this.defaultCwd).catch(() => null);
+      if (defaultReal && !isFilesystemRoot(defaultReal) && isWithin(defaultReal, real)) return real;
+    }
+    const gui = await readJsonStrict(GUI_SETTINGS_PATH).catch(() => ({} as Record<string, unknown>));
+    for (const root of asStringArray(gui.workspaces)) {
       if (!path.isAbsolute(root)) continue;
       // A removed or unmounted workspace must not prevent access to a different, valid one.
       const canonical = await fs.realpath(root).catch(() => null);
-      if (canonical && isWithin(canonical, real)) return real;
+      if (canonical && !isFilesystemRoot(canonical) && isWithin(canonical, real)) return real;
     }
     throw new WorkspaceAccessError();
   }
@@ -210,36 +292,65 @@ export async function readWorkspaceImage(target: string, cwd: string, scope: Wor
 }
 
 export async function getGitDiff(cwd: string, scope: WorkspaceFileScope): Promise<GitDiffResponse> {
-  const root = path.resolve(cwd);
+  const root = await fs.realpath(path.resolve(cwd)).catch(() => path.resolve(cwd));
+  const gitEnv = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
+  let repoRoot: string;
   try {
-    await execFileAsync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: root });
+    const { stdout } = await execFileAsync(
+      'git',
+      ['-c', 'core.quotepath=false', 'rev-parse', '--show-toplevel'],
+      { cwd: root, env: gitEnv }
+    );
+    const trimmed = stdout.trim();
+    if (!trimmed) return { isGitRepo: false, files: [] };
+    repoRoot = await fs.realpath(trimmed).catch(() => trimmed);
   } catch {
     return { isGitRepo: false, files: [] };
   }
 
   try {
+    const relPrefix = path.relative(repoRoot, root).split(path.sep).join('/');
+    const scopeArgs = relPrefix && relPrefix !== '.' ? ['--', relPrefix] : [];
     const [branchOut, statusOut] = await Promise.all([
-      execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).catch(() => ({
+      execFileAsync('git', ['-c', 'core.quotepath=false', 'rev-parse', '--abbrev-ref', 'HEAD'], {
+        cwd: repoRoot,
+        env: gitEnv,
+      }).catch(() => ({
         stdout: 'HEAD',
       })),
-      execFileAsync('git', ['status', '--porcelain'], { cwd: root }),
+      execFileAsync('git', ['-c', 'core.quotepath=false', 'status', '--porcelain=v1', '-z', '-uall', ...scopeArgs], {
+        cwd: repoRoot,
+        env: gitEnv,
+      }),
     ]);
 
     const branch = branchOut.stdout.trim() || 'main';
-    const lines = statusOut.stdout
-      .split('\n')
-      .map((l) => l.trimEnd())
-      .filter(Boolean);
+    const tokens = statusOut.stdout.split('\0').filter((t) => t.length > 0);
+    const entries: Array<{ status: string; relPath: string; oldPath?: string }> = [];
+    for (let i = 0; i < tokens.length; i++) {
+      const entry = tokens[i];
+      const x = entry[0] || ' ';
+      const y = entry[1] || ' ';
+      const relPath = entry.slice(3);
+      let oldPath: string | undefined;
+      if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
+        oldPath = tokens[i + 1];
+        i++;
+      }
+      if (!relPath) continue;
+      const absTarget = path.resolve(repoRoot, relPath);
+      if (!isWithin(root, absTarget)) continue;
+      const status = `${x}${y}`.trim() || 'M';
+      entries.push({ status, relPath, oldPath });
+    }
 
     const files: GitDiffFile[] = [];
-    for (const line of lines.slice(0, 40)) {
-      const status = line.slice(0, 2).trim() || 'M';
-      const relPath = line.slice(3).trim().replace(/^"|"$/g, '');
+    for (const { status, relPath, oldPath } of entries.slice(0, 40)) {
       let diff = '';
 
       if (status === '??') {
         try {
-          const { content } = await readWorkspaceFile(path.join(root, relPath), scope);
+          const { content } = await readWorkspaceFile(path.join(repoRoot, relPath), scope);
           const previewLines = content.split('\n').slice(0, 120);
           diff =
             `--- /dev/null\n+++ b/${relPath}\n@@ -0,0 +1,${previewLines.length} @@\n` +
@@ -248,17 +359,28 @@ export async function getGitDiff(cwd: string, scope: WorkspaceFileScope): Promis
           diff = `(binary or unreadable untracked file: ${relPath})`;
         }
       } else {
+        const pathArgs = oldPath && isWithin(root, path.resolve(repoRoot, oldPath)) ? [relPath, oldPath] : [relPath];
         try {
-          const { stdout } = await execFileAsync('git', ['diff', 'HEAD', '--', relPath], {
-            cwd: root,
-            maxBuffer: 2 * 1024 * 1024,
-          });
+          const { stdout } = await execFileAsync(
+            'git',
+            ['-c', 'core.quotepath=false', 'diff', '-M', 'HEAD', '--', ...pathArgs],
+            {
+              cwd: repoRoot,
+              env: gitEnv,
+              maxBuffer: 2 * 1024 * 1024,
+            }
+          );
           diff = stdout || '(no unstaged textual diff)';
         } catch {
-          const { stdout } = await execFileAsync('git', ['diff', '--', relPath], {
-            cwd: root,
-            maxBuffer: 2 * 1024 * 1024,
-          }).catch(() => ({ stdout: '' }));
+          const { stdout } = await execFileAsync(
+            'git',
+            ['-c', 'core.quotepath=false', 'diff', '-M', '--', ...pathArgs],
+            {
+              cwd: repoRoot,
+              env: gitEnv,
+              maxBuffer: 2 * 1024 * 1024,
+            }
+          ).catch(() => ({ stdout: '' }));
           diff = stdout || '(no textual diff)';
         }
       }
@@ -270,7 +392,7 @@ export async function getGitDiff(cwd: string, scope: WorkspaceFileScope): Promis
         if (dl.startsWith('-') && !dl.startsWith('---')) deletions++;
       }
 
-      files.push({ path: relPath, status, additions, deletions, diff });
+      files.push({ path: relPath, oldPath, status, additions, deletions, diff });
     }
 
     return { isGitRepo: true, branch, files };
@@ -377,25 +499,33 @@ export function createUsageReader(
   const startFetch = (): Promise<QuotaUsageResponse> => {
     if (inFlight) return inFlight;
     config.onRefreshingChange?.(true);
-    const run = fetchUsage()
-      .then((result) => {
-        const now = Date.now();
-        cached = { result, updatedAt: now };
-        if (result.ok) {
-          lastGood = { result, updatedAt: now };
-          config.onUpdate?.(result);
-        }
-        return result;
-      })
-      .finally(() => {
-        inFlight = undefined;
-        if (pendingFollowUp) {
-          pendingFollowUp = false;
-          void startFetch().catch(() => {});
-          return;
-        }
-        config.onRefreshingChange?.(false);
-      });
+    let run: Promise<QuotaUsageResponse>;
+    try {
+      run = Promise.resolve(fetchUsage())
+        .then((result) => {
+          const now = Date.now();
+          if (result.ok) {
+            cached = { result, updatedAt: now };
+            lastGood = { result, updatedAt: now };
+            config.onUpdate?.(result);
+          }
+          return result;
+        })
+        .finally(() => {
+          inFlight = undefined;
+          if (pendingFollowUp) {
+            pendingFollowUp = false;
+            void startFetch().catch(() => {});
+            return;
+          }
+          config.onRefreshingChange?.(false);
+        });
+    } catch (err) {
+      inFlight = undefined;
+      pendingFollowUp = false;
+      config.onRefreshingChange?.(false);
+      return Promise.reject(err);
+    }
     inFlight = run;
     return run;
   };
@@ -446,7 +576,7 @@ export function createAgyUsageService(config: UsageReaderConfig = {}) {
   let child: ChildProcess | null = null;
   let closed = false;
   const read = createUsageReader(
-    () => {
+    async () => {
       if (closed) throw new Error('Usage service is closed');
       return fetchAgyUsage((current) => {
         child = current;
@@ -573,6 +703,44 @@ function updateSettingsFile(filePath: string, merge: (existing: Record<string, u
   return update;
 }
 
+const VALID_CONVERSATION_WIDTHS = new Set<ConversationWidth>(['compact', 'standard', 'wide', 'full']);
+
+function sanitizeProjectNotes(
+  raw: unknown,
+  strict = false
+): Record<string, { preferredWidth?: ConversationWidth }> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    if (strict) throw new Error('projectNotes must be an object.');
+    return {};
+  }
+  const out: Record<string, { preferredWidth?: ConversationWidth }> = {};
+  let count = 0;
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanKey = key.trim();
+    if (!cleanKey || cleanKey.length > 512 || /[\x00-\x1f\x7f]/.test(cleanKey)) {
+      if (strict) throw new Error('Invalid projectNotes key.');
+      continue;
+    }
+    if (!val || typeof val !== 'object' || Array.isArray(val)) {
+      if (strict) throw new Error(`Invalid projectNotes entry for ${cleanKey}.`);
+      continue;
+    }
+    const obj = val as Record<string, unknown>;
+    const entry: { preferredWidth?: ConversationWidth } = {};
+    if (obj.preferredWidth !== undefined) {
+      if (typeof obj.preferredWidth !== 'string' || !VALID_CONVERSATION_WIDTHS.has(obj.preferredWidth as ConversationWidth)) {
+        if (strict) throw new Error(`Invalid preferredWidth for ${cleanKey}.`);
+      } else {
+        entry.preferredWidth = obj.preferredWidth as ConversationWidth;
+      }
+    }
+    out[cleanKey] = entry;
+    count++;
+    if (count >= 200) break;
+  }
+  return out;
+}
+
 export async function getAgySettings(): Promise<AgySettingsData> {
   const [cli, desktop, gui] = await Promise.all([
     readJsonStrict(CLI_SETTINGS_PATH),
@@ -602,10 +770,7 @@ export async function getAgySettings(): Promise<AgySettingsData> {
   const queuedMessages: QueuedMessagePolicy = queuedRaw === 'queue' || String(queuedRaw).toLowerCase().includes('next')
     ? 'next-invocation' : 'send-immediately';
 
-  const projectNotes =
-    gui.projectNotes && typeof gui.projectNotes === 'object'
-      ? (gui.projectNotes as Record<string, { preferredWidth?: ConversationWidth }>)
-      : {};
+  const projectNotes = sanitizeProjectNotes(gui.projectNotes, false);
 
   return {
     desktopSecurity: {
@@ -759,10 +924,10 @@ export function getStandaloneRoot(override?: string): string {
 
 export function isStandaloneCwd(cwd: string, standaloneRoot = getStandaloneRoot()): boolean {
   if (typeof cwd !== 'string' || !cwd.trim()) return false;
-  const root = path.resolve(standaloneRoot);
-  const target = path.resolve(cwd);
+  const root = comparablePath(standaloneRoot);
+  const target = comparablePath(cwd);
   const rel = path.relative(root, target);
-  return Boolean(rel && !rel.startsWith('..') && !path.isAbsolute(rel));
+  return Boolean(rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
 }
 
 export async function createStandaloneWorkspaceDir(
@@ -843,12 +1008,22 @@ export async function saveAgySettings(
     if (typeof patch[field] === 'boolean') guiPatch[field] = patch[field];
   }
   if (patch.workspaces !== undefined) {
-    guiPatch.workspaces = sanitizeRuleList(patch.workspaces).filter((p) => path.isAbsolute(p));
+    if (!Array.isArray(patch.workspaces)) {
+      throw new Error('Workspaces must be an array of directory paths.');
+    }
+    const cleanedWorkspaces = sanitizeRuleList(patch.workspaces);
+    const validated: string[] = [];
+    for (const rawWorkspace of cleanedWorkspaces) {
+      if (!path.isAbsolute(rawWorkspace)) continue;
+      await assertPermittedWorkspaceRoot(rawWorkspace);
+      validated.push(rawWorkspace);
+    }
+    guiPatch.workspaces = validated;
   }
   if (patch.sessionOrder !== undefined) {
     const deduped: string[] = [];
     const seen = new Set<string>();
-    for (const raw of sanitizeRuleList(patch.sessionOrder)) {
+    for (const raw of sanitizeRuleList(patch.sessionOrder, 500)) {
       if (seen.has(raw) || raw.length > 256) continue;
       seen.add(raw);
       deduped.push(raw);
@@ -856,7 +1031,11 @@ export async function saveAgySettings(
     }
     guiPatch.sessionOrder = deduped;
   }
-  if (patch.projectNotes && typeof patch.projectNotes === 'object') guiPatch.projectNotes = patch.projectNotes;
+  let sanitizedProjectNotes: Record<string, { preferredWidth?: ConversationWidth }> | undefined;
+  if (patch.projectNotes !== undefined) {
+    sanitizedProjectNotes = sanitizeProjectNotes(patch.projectNotes, true);
+    guiPatch.projectNotes = sanitizedProjectNotes;
+  }
   const appearance = parseAppearance(patch.appearance);
   if (Object.keys(appearance).length) guiPatch.appearance = appearance;
   const git = parseGitPreferences(patch.git);
@@ -883,6 +1062,9 @@ export async function saveAgySettings(
       const next = { ...existing, ...guiPatch };
       if (guiPatch.appearance) next.appearance = { ...asObject(existing.appearance), ...appearance };
       if (guiPatch.git) next.git = { ...asObject(existing.git), ...git };
+      if (sanitizedProjectNotes) {
+        next.projectNotes = { ...sanitizeProjectNotes(existing.projectNotes, false), ...sanitizedProjectNotes };
+      }
       return next;
     }));
   }

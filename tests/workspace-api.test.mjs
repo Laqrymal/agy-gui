@@ -138,6 +138,74 @@ test('standalone workspace directories are isolated per chat, safely cleaned up,
   assert.equal(await api.cleanupStandaloneWorkspaceDir(dirA, standaloneRoot), true);
   await assert.rejects(fs.stat(dirA));
   assert.equal((await fs.stat(dirB)).isDirectory(), true);
+
+  // ..-prefixed folder names inside standaloneRoot are valid standalone dirs
+  assert.equal(api.isStandaloneCwd(path.join(standaloneRoot, '..env'), standaloneRoot), true);
+  assert.equal(api.isStandaloneCwd(path.join(standaloneRoot, '..'), standaloneRoot), false);
+});
+
+test('default standalone chats inside ~/.gemini are accessible while all other ~/.gemini and ~/.ssh paths stay blocked', async () => {
+  const defaultStandaloneDir = await api.createStandaloneWorkspaceDir();
+  assert.equal(api.isStandaloneCwd(defaultStandaloneDir), true);
+  const chatFile = path.join(defaultStandaloneDir, 'scratch.txt');
+  await fs.writeFile(chatFile, 'standalone ok');
+
+  const scope = new api.WorkspaceFileScope(path.join(fixture, 'other-root'));
+  await scope.approve(defaultStandaloneDir);
+  assert.equal((await api.readWorkspaceFile(chatFile, scope)).content, 'standalone ok');
+
+  // Symlink inside standalone chat pointing to ~/.gemini/antigravity-cli/settings.json is blocked
+  await fs.writeFile(cliFile, JSON.stringify({ secret: true }));
+  await fs.symlink(cliFile, path.join(defaultStandaloneDir, 'leak.json'));
+  await assert.rejects(
+    api.readWorkspaceFile(path.join(defaultStandaloneDir, 'leak.json'), scope),
+    api.WorkspaceAccessError
+  );
+
+  // Approving standaloneRoot itself, ~/.gemini, ~/.ssh, or / is rejected
+  await assert.rejects(scope.approve(api.getStandaloneRoot()), api.WorkspaceAccessError);
+  await assert.rejects(scope.approve(path.join(fixture, '.gemini')), api.WorkspaceAccessError);
+  await assert.rejects(scope.approve('/'), api.WorkspaceAccessError);
+
+  await api.cleanupStandaloneWorkspaceDir(defaultStandaloneDir);
+});
+
+test('WorkspaceFileScope still resolves defaultCwd when gui-settings.json is corrupt, and saveAgySettings validates workspaces, projectNotes, and 500-item sessionOrder', async () => {
+  const defaultRoot = path.join(fixture, 'corrupt-test-root');
+  await fs.mkdir(defaultRoot, { recursive: true });
+  const okFile = path.join(defaultRoot, 'ok.txt');
+  await fs.writeFile(okFile, 'still works');
+
+  // Corrupt gui-settings.json must not break defaultCwd access
+  await fs.writeFile(guiFile, '{corrupt json');
+  const scope = new api.WorkspaceFileScope(defaultRoot);
+  assert.equal((await api.readWorkspaceFile(okFile, scope)).content, 'still works');
+
+  // Restore valid JSON for settings validation checks
+  await fs.writeFile(guiFile, JSON.stringify({}));
+  await fs.writeFile(cliFile, JSON.stringify({}));
+
+  await assert.rejects(api.saveAgySettings({ workspaces: ['/'] }), api.WorkspaceAccessError);
+  await assert.rejects(api.saveAgySettings({ workspaces: [path.join(fixture, '.ssh')] }), api.WorkspaceAccessError);
+  await assert.rejects(api.saveAgySettings({ workspaces: [path.join(fixture, '.gemini')] }), api.WorkspaceAccessError);
+
+  // projectNotes validates shape and merges with existing entries
+  await assert.rejects(api.saveAgySettings({ projectNotes: ['bad'] }), /projectNotes/);
+  await assert.rejects(
+    api.saveAgySettings({ projectNotes: { '/proj-a': { preferredWidth: 'invalid' } } }),
+    /preferredWidth/
+  );
+  await api.saveAgySettings({ projectNotes: { '/proj-a': { preferredWidth: 'wide' } } });
+  await api.saveAgySettings({ projectNotes: { '/proj-b': { preferredWidth: 'compact' } } });
+  assert.deepEqual((await api.getAgySettings()).projectNotes, {
+    '/proj-a': { preferredWidth: 'wide' },
+    '/proj-b': { preferredWidth: 'compact' },
+  });
+
+  // sessionOrder preserves up to 500 entries instead of truncating at 200
+  const longOrder = Array.from({ length: 350 }, (_, i) => `sess-${i}`);
+  const saved = await api.saveAgySettings({ sessionOrder: longOrder });
+  assert.equal(saved.sessionOrder?.length, 350);
 });
 
 test('workspace reads use selected and saved roots, deny protected targets and bound file contents', async () => {
@@ -245,14 +313,29 @@ test('usage reader supports stale-while-revalidate, preserves last good snapshot
   assert.equal(read.peek()?.groups[0].buckets[0].remaining_fraction, 0.85);
   assert.deepEqual(updates, [0.9, 0.85]);
 
-  // A subsequent failed refresh must not clobber last-known-good peek()
+  // A subsequent failed refresh must not clobber last-known-good peek() or poison staleWhileRevalidate
   time += 12_000;
   const forcedErr = await read({ force: true });
   assert.equal(forcedErr.ok, false);
   assert.equal(read.peek()?.groups[0].buckets[0].remaining_fraction, 0.85);
   assert.deepEqual(updates, [0.9, 0.85]);
+  const swrAfterErr = await read({ staleWhileRevalidate: true });
+  assert.equal(swrAfterErr.ok, true);
+  assert.equal(swrAfterErr.stale, true);
+  assert.equal(swrAfterErr.groups[0].buckets[0].remaining_fraction, 0.85);
+  await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(refreshingStates[0], true);
   assert.equal(refreshingStates[refreshingStates.length - 1], false);
+
+  // Synchronous throw inside fetchUsage must never leave isRefreshing() stuck true
+  const syncStates = [];
+  const throwingRead = api.createUsageReader(
+    () => { throw new Error('closed sync'); },
+    { onRefreshingChange: (active) => syncStates.push(active) }
+  );
+  await assert.rejects(() => throwingRead(), /closed sync/);
+  assert.equal(throwingRead.isRefreshing(), false);
+  assert.deepEqual(syncStates, [true, false]);
 });
 
 test('the desktop image endpoint returns scoped image bytes with the launch credential', async t => {

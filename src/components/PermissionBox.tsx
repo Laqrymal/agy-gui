@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PermissionRequest } from '../types/acp';
 
 interface PermissionBoxProps {
@@ -16,6 +16,23 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
   const resolved = Boolean(permission.resolved);
   const prevResolvedRef = useRef(resolved);
   const [justResolved, setJustResolved] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const submittedRef = useRef(false);
+
+  useEffect(() => {
+    submittedRef.current = false;
+    setSubmitted(false);
+  }, [permission.requestId]);
+
+  const submitOption = useCallback(
+    (optionId: string) => {
+      if (resolved || submittedRef.current) return;
+      submittedRef.current = true;
+      setSubmitted(true);
+      onRespond(permission.requestId, optionId);
+    },
+    [resolved, onRespond, permission.requestId]
+  );
 
   useEffect(() => {
     const wasResolved = prevResolvedRef.current;
@@ -28,8 +45,9 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
   }, [resolved]);
 
   useEffect(() => {
-    if (!isActive || resolved) return;
+    if (!isActive || resolved || submitted) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (submittedRef.current) return;
       const isEditing = (el: EventTarget | null) =>
         el instanceof HTMLElement && (el.isContentEditable || !!el.closest('input, textarea, select'));
       if (e.defaultPrevented || e.repeat || e.isComposing || !permission.options.length ||
@@ -40,7 +58,7 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
         const opt = permission.options.find((o) => o.kind === 'allow_once');
         if (opt) {
           e.preventDefault();
-          onRespond(permission.requestId, opt.optionId);
+          submitOption(opt.optionId);
         }
         return;
       }
@@ -49,7 +67,7 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
         const opt = permission.options[Number(e.key) - 1];
         if (!opt) return;
         e.preventDefault();
-        onRespond(permission.requestId, opt.optionId);
+        submitOption(opt.optionId);
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setFocusedIdx((i) => (i + 1) % permission.options.length);
@@ -59,12 +77,12 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
       } else if (e.key === 'Enter' && !document.activeElement?.closest('button, a[href], [role="button"], [role="slider"]')) {
         e.preventDefault();
         const opt = permission.options[focusedIdx];
-        if (opt) onRespond(permission.requestId, opt.optionId);
+        if (opt) submitOption(opt.optionId);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isActive, resolved, permission, focusedIdx, onRespond]);
+  }, [isActive, resolved, submitted, permission, focusedIdx, submitOption]);
 
   const tc = permission.toolCall || {};
   const args = (tc.args || tc.rawInput || {}) as Record<string, unknown>;
@@ -146,10 +164,11 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
             key={opt.optionId}
             type="button"
             className="permission-opt-btn"
+            disabled={submitted}
             data-focused={focusedIdx === idx}
             data-kind={opt.kind}
             onMouseEnter={() => setFocusedIdx(idx)}
-            onClick={() => onRespond(permission.requestId, opt.optionId)}
+            onClick={() => submitOption(opt.optionId)}
           >
             <span style={{ fontWeight: 700 }}>{focusedIdx === idx ? '❯' : ' '}</span>
             <span className="keycap tabular">{idx + 1}</span>

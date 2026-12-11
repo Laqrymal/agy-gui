@@ -22,10 +22,13 @@ export interface ConfigOption {
   options: ConfigOptionChoice[];
 }
 
+export type SlashCommandKind = 'skill' | 'command' | 'tui';
+
 export interface SlashCommandItem {
   name: string;
   description: string;
   source?: 'acp' | 'tui';
+  kind?: SlashCommandKind;
 }
 
 export interface SessionSummary {

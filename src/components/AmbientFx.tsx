@@ -32,18 +32,25 @@ export const AmbientFxLayer: React.FC<{ level: FxLevel }> = ({ level }) => {
   // Cytus tap judgement on every click (full level only)
   useEffect(() => {
     if (level !== 'full' || prefersReducedMotion()) return;
+    const timers = new Set<number>();
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       const id = ++tapSeq.current;
       setTaps((prev) => [...prev.slice(-3), { id, x: e.clientX, y: e.clientY }]);
-      window.setTimeout(() => {
+      const timer = window.setTimeout(() => {
+        timers.delete(timer);
         setTaps((prev) => prev.filter((t) => t.id !== id));
       }, 620);
+      timers.add(timer);
     };
 
     window.addEventListener('pointerdown', onDown, { passive: true });
-    return () => window.removeEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      for (const timer of timers) window.clearTimeout(timer);
+      timers.clear();
+    };
   }, [level]);
 
   return (

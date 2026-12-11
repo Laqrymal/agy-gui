@@ -2,9 +2,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
 
+const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
+
+function isSafePathValue(value) {
+  return typeof value === 'string' && value.length > 0 && !CONTROL_CHARS.test(value) && !value.startsWith('//');
+}
+
+function isSafeAbsolutePath(value) {
+  return isSafePathValue(value) && path.isAbsolute(value);
+}
+
 function resolveFileLink(target, cwd) {
-  if (typeof target !== 'string' || typeof cwd !== 'string' || !path.isAbsolute(cwd)) return null;
-  if (!target || /^(?:[?#]|\/\/)/.test(target)) return null;
+  if (typeof target !== 'string' || !isSafeAbsolutePath(cwd)) return null;
+  if (!target || CONTROL_CHARS.test(target) || /^(?:[?#]|\/\/)/.test(target)) return null;
   let local;
   try {
     if (/^file:\//i.test(target)) {
@@ -16,7 +26,7 @@ function resolveFileLink(target, cwd) {
   } catch {
     return null;
   }
-  if (!local || /[\x00-\x1f\x7f]/.test(local) || local.startsWith('//')) return null;
+  if (!isSafePathValue(local)) return null;
   if (local.startsWith('~/')) return path.join(os.homedir(), local.slice(2));
   return path.resolve(cwd, local);
 }
@@ -52,7 +62,7 @@ function installPathContextMenus(win, origin) {
       if (!['https:', 'http:'].includes(url.protocol)) return;
       if (url.origin === origin && url.pathname === '/api/workspace/image') {
         const target = url.searchParams.get('path'), cwd = url.searchParams.get('cwd');
-        if (target && cwd && path.isAbsolute(cwd)) {
+        if (isSafePathValue(target) && isSafeAbsolutePath(cwd)) {
           file = target.startsWith('~/') ? path.join(os.homedir(), target.slice(2)) : path.resolve(cwd, target);
           name = path.basename(file);
         }
@@ -77,8 +87,7 @@ function installPathContextMenus(win, origin) {
   win.webContents.ipc.on('agy:workspace-menu', (event, workspace) => {
     if (!isAppFrame(event)) return;
     // Workspace paths are already plain filesystem paths, not Markdown URLs.
-    if (typeof workspace !== 'string' || !path.isAbsolute(workspace) ||
-        workspace.startsWith('//') || /[\x00-\x1f\x7f]/.test(workspace)) return;
+    if (!isSafeAbsolutePath(workspace)) return;
     Menu.buildFromTemplate([
       { label: 'Copy Workspace Path', click: () => clipboard.writeText(workspace) },
       { type: 'separator' },

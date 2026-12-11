@@ -28,7 +28,7 @@ interface CharDelta {
   chars: number;
 }
 
-function summarizeLastCompletedTurn(entries: TranscriptEntry[]): {
+export function summarizeLastCompletedTurn(entries: TranscriptEntry[]): {
   tokens: number;
   avgTps: number;
   peakTps: number;
@@ -111,7 +111,7 @@ function getAgentChars(entries: TranscriptEntry[]): number {
   return total;
 }
 
-function getStreamPhase(entries: TranscriptEntry[], isStreaming: boolean): StreamPhase {
+export function getStreamPhase(entries: TranscriptEntry[], isStreaming: boolean): StreamPhase {
   if (!isStreaming) return 'idle';
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
@@ -119,6 +119,121 @@ function getStreamPhase(entries: TranscriptEntry[], isStreaming: boolean): Strea
     if (e.kind === 'thought' && e.streaming) return 'think';
   }
   return 'wait';
+}
+
+export interface TokenRateTransitionInput {
+  prevSessionId: string | null;
+  sessionId: string | null;
+  wasStreaming: boolean;
+  isStreaming: boolean;
+  entries: TranscriptEntry[];
+  agentChars: number;
+  turnStartChars: number;
+  turnActiveMs: number;
+  prevPeak: number;
+  prevSamples: number[];
+  phase: StreamPhase;
+}
+
+export interface TokenRateTransitionResult {
+  kind: 'noop' | 'session_switch' | 'stream_start' | 'stream_end';
+  turnStartChars: number;
+  lastSampledChars: number;
+  turnActiveMs: number;
+  peak: number;
+  samples: number[];
+  tailDecayTicks: number;
+  metrics?: TokenRateMetrics;
+}
+
+export function computeTokenRateTransition(
+  input: TokenRateTransitionInput
+): TokenRateTransitionResult {
+  const sessionChanged = input.prevSessionId !== input.sessionId;
+  if (sessionChanged) {
+    const summary = summarizeLastCompletedTurn(input.entries);
+    const samples = input.isStreaming
+      ? [...summary.samples.slice(2), 0, 0]
+      : summary.samples;
+    const peak = input.isStreaming ? 0 : summary.peakTps;
+    return {
+      kind: 'session_switch',
+      turnStartChars: input.agentChars,
+      lastSampledChars: input.agentChars,
+      turnActiveMs: 0,
+      peak,
+      samples,
+      tailDecayTicks: 0,
+      metrics: {
+        currentTps: 0,
+        avgTps: input.isStreaming ? 0 : summary.avgTps,
+        peakTps: peak,
+        turnTokens: input.isStreaming ? 0 : summary.tokens,
+        phase: input.phase,
+        samples,
+      },
+    };
+  }
+
+  if (input.isStreaming && !input.wasStreaming) {
+    const samples = [...input.prevSamples.slice(2), 0, 0];
+    return {
+      kind: 'stream_start',
+      turnStartChars: input.agentChars,
+      lastSampledChars: input.agentChars,
+      turnActiveMs: 0,
+      peak: 0,
+      samples,
+      tailDecayTicks: 0,
+      metrics: {
+        currentTps: 0,
+        avgTps: 0,
+        peakTps: 0,
+        turnTokens: 0,
+        phase: input.phase,
+        samples,
+      },
+    };
+  }
+
+  if (!input.isStreaming && input.wasStreaming) {
+    const summary = summarizeLastCompletedTurn(input.entries);
+    const finalTokens =
+      summary.tokens > 0
+        ? summary.tokens
+        : Math.round(Math.max(0, input.agentChars - input.turnStartChars) / CHARS_PER_TOKEN);
+    const activeSec = Math.max(0.4, input.turnActiveMs / 1000);
+    const finalAvg =
+      finalTokens > 0 ? Number((finalTokens / activeSec).toFixed(1)) : summary.avgTps;
+    const finalPeak = Math.max(input.prevPeak, finalAvg);
+    return {
+      kind: 'stream_end',
+      turnStartChars: input.turnStartChars,
+      lastSampledChars: input.agentChars,
+      turnActiveMs: input.turnActiveMs,
+      peak: finalPeak,
+      samples: input.prevSamples,
+      tailDecayTicks: 4,
+      metrics: {
+        currentTps: 0,
+        avgTps: finalAvg,
+        peakTps: Number(finalPeak.toFixed(1)),
+        turnTokens: finalTokens,
+        phase: 'idle',
+        samples: input.prevSamples,
+      },
+    };
+  }
+
+  return {
+    kind: 'noop',
+    turnStartChars: input.turnStartChars,
+    lastSampledChars: input.agentChars,
+    turnActiveMs: input.turnActiveMs,
+    peak: input.prevPeak,
+    samples: input.prevSamples,
+    tailDecayTicks: 0,
+  };
 }
 
 export function useTokenRate(
@@ -129,12 +244,11 @@ export function useTokenRate(
   const phase = useMemo(() => getStreamPhase(entries, isStreaming), [entries, isStreaming]);
   const agentChars = useMemo(() => getAgentChars(entries), [entries]);
 
-  const initialSummary = useMemo(
-    () => summarizeLastCompletedTurn(entries),
-    // Seed only when sessionId changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sessionId]
-  );
+  const initialSummaryRef = useRef<ReturnType<typeof summarizeLastCompletedTurn> | null>(null);
+  if (initialSummaryRef.current === null) {
+    initialSummaryRef.current = summarizeLastCompletedTurn(entries);
+  }
+  const initialSummary = initialSummaryRef.current;
 
   const [metrics, setMetrics] = useState<TokenRateMetrics>(() => ({
     currentTps: 0,
@@ -166,77 +280,55 @@ export function useTokenRate(
   isStreamingRef.current = isStreaming;
   phaseRef.current = phase;
 
-  // Reset cleanly on session switch
+  // Handle session switches and streaming start/stop transitions atomically so
+  // switching from a streaming session to an idle session never runs the
+  // turn-finished calculation against the new session with zero active time.
   useEffect(() => {
-    if (prevSessionIdRef.current !== sessionId) {
-      prevSessionIdRef.current = sessionId;
-      const summary = summarizeLastCompletedTurn(entriesRef.current);
-      lastSampledCharsRef.current = agentCharsRef.current;
-      turnStartCharsRef.current = agentCharsRef.current;
-      deltasRef.current = [];
-      turnActiveMsRef.current = 0;
-      peakRef.current = summary.peakTps;
-      samplesRef.current = summary.samples;
-      tailDecayTicksRef.current = 0;
-      setMetrics({
-        currentTps: 0,
-        avgTps: summary.avgTps,
-        peakTps: summary.peakTps,
-        turnTokens: summary.tokens,
-        phase: phaseRef.current,
-        samples: summary.samples,
-      });
-    }
-  }, [sessionId]);
-
-  // Track streaming start/stop transitions
-  useEffect(() => {
+    const prevSessionId = prevSessionIdRef.current;
     const wasStreaming = prevStreamingRef.current;
+    prevSessionIdRef.current = sessionId;
     prevStreamingRef.current = isStreaming;
 
-    if (isStreaming && !wasStreaming) {
-      // New turn streaming started
-      const baseChars = agentCharsRef.current;
-      turnStartCharsRef.current = baseChars;
-      lastSampledCharsRef.current = baseChars;
-      deltasRef.current = [];
-      turnActiveMsRef.current = 0;
-      peakRef.current = 0;
-      tailDecayTicksRef.current = 0;
-      // Add a small visual separator gap in the sparkline if there was previous data
-      samplesRef.current = [...samplesRef.current.slice(2), 0, 0];
-      setMetrics((prev) => ({
-        ...prev,
-        currentTps: 0,
-        avgTps: 0,
-        peakTps: 0,
-        turnTokens: 0,
-        phase: phaseRef.current,
-        samples: samplesRef.current,
-      }));
-    } else if (!isStreaming && wasStreaming) {
-      // Turn finished: keep decaying tail for 4 ticks (1s) so drop to 0 is visible, then freeze
-      tailDecayTicksRef.current = 4;
-      const summary = summarizeLastCompletedTurn(entriesRef.current);
-      const finalTokens =
-        summary.tokens > 0
-          ? summary.tokens
-          : Math.round(Math.max(0, agentCharsRef.current - turnStartCharsRef.current) / CHARS_PER_TOKEN);
-      const activeSec = Math.max(0.4, turnActiveMsRef.current / 1000);
-      const finalAvg =
-        finalTokens > 0 ? Number((finalTokens / activeSec).toFixed(1)) : summary.avgTps;
-      const finalPeak = Math.max(peakRef.current, finalAvg);
-      peakRef.current = finalPeak;
+    const transition = computeTokenRateTransition({
+      prevSessionId,
+      sessionId,
+      wasStreaming,
+      isStreaming,
+      entries: entriesRef.current,
+      agentChars: agentCharsRef.current,
+      turnStartChars: turnStartCharsRef.current,
+      turnActiveMs: turnActiveMsRef.current,
+      prevPeak: peakRef.current,
+      prevSamples: samplesRef.current,
+      phase: phaseRef.current,
+    });
 
+    if (transition.kind === 'noop') return;
+
+    lastSampledCharsRef.current = transition.lastSampledChars;
+    turnStartCharsRef.current = transition.turnStartChars;
+    turnActiveMsRef.current = transition.turnActiveMs;
+    peakRef.current = transition.peak;
+    samplesRef.current = transition.samples;
+    tailDecayTicksRef.current = transition.tailDecayTicks;
+    if (transition.kind === 'session_switch' || transition.kind === 'stream_start') {
+      deltasRef.current = [];
+    }
+
+    const nextMetrics = transition.metrics;
+    if (!nextMetrics) return;
+    if (transition.kind === 'stream_end') {
       setMetrics((prev) => ({
         ...prev,
-        avgTps: finalAvg,
-        peakTps: Number(finalPeak.toFixed(1)),
-        turnTokens: finalTokens,
+        avgTps: nextMetrics.avgTps,
+        peakTps: nextMetrics.peakTps,
+        turnTokens: nextMetrics.turnTokens,
         phase: 'idle',
       }));
+    } else {
+      setMetrics(nextMetrics);
     }
-  }, [isStreaming]);
+  }, [sessionId, isStreaming]);
 
   // Stable 250ms sampler — runs ONLY while streaming or during the 1s idle decay tail
   useEffect(() => {

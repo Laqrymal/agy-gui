@@ -66,7 +66,7 @@ const phase = process.argv[2] || 'stream';
         results[key] = await page.evaluate(async last => {
           const t = performance.now();
           window.historyStart = t;
-          [...document.querySelectorAll('.session-item')].find(el => el.textContent.includes('Conversation B')).click();
+          [...document.querySelectorAll('.session-item')].find(el => el.textContent.includes('Conversation B'))?.querySelector('.session-item-main')?.click();
           await until(() => {
             const msg = latest(), end = tailParagraph(msg);
             if (!end?.textContent.endsWith('End of reply ' + last + '.')) return false;
@@ -118,7 +118,7 @@ const phase = process.argv[2] || 'stream';
       await page.waitForFunction(n => document.querySelectorAll('.assistant-markdown .katex').length === n &&
         !document.querySelector('.pending-history-text'), streamSections * 2);
       if (phase === 'input') {
-        const btn = page.getByRole('button',{name:'Toggle sessions',exact:true});
+        const btn = page.locator('button.sidebar-fold-btn[data-side="left"]');
         const box = await btn.boundingBox();
         const coords = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         results.pointerToPaintMs = [];
@@ -141,15 +141,15 @@ const phase = process.argv[2] || 'stream';
           results.updateTaskMs.push(+((await cpu()) - prior).toFixed(2));
           // Trusted Chromium input queued alongside a fresh model chunk.
           await page.evaluate(i => {
-            const button = document.querySelector('[aria-label="Toggle sessions"]'), before = button.dataset.active;
+            const button = document.querySelector('button.sidebar-fold-btn[data-side="left"]'), before = button.dataset.state;
             window.clickResult = new Promise(resolve => {
               button.addEventListener('pointerdown', event => {
                 const obs = new MutationObserver(() => {
-                  if (button.dataset.active === before) return;
+                  if (button.dataset.state === before) return;
                   obs.disconnect();
                   requestAnimationFrame(() => setTimeout(() => resolve(performance.now() - event.timeStamp), 0));
                 });
-                obs.observe(button,{attributes:true,attributeFilter:['data-active']});
+                obs.observe(button,{attributes:true,attributeFilter:['data-state']});
               },{once:true});
             });
             setTimeout(() => agsend(' Click ' + i + '.'), 0);
@@ -166,11 +166,11 @@ const phase = process.argv[2] || 'stream';
           const suffix = ' Step ' + i + '.', start = performance.now();
           // A click queued on the UI thread just after the model delivers a token.
           let clicked;
-          const button = document.querySelector('[aria-label="Toggle sessions"]');
-          const before = button.dataset.active;
+          const button = document.querySelector('button.sidebar-fold-btn[data-side="left"]');
+          const before = button.dataset.state;
           const clickPaint = new Promise(resolve => setTimeout(async () => {
             button.click();
-            await until(() => button.dataset.active !== before);
+            await until(() => button.dataset.state !== before);
             await painted();
             clicked = performance.now(); resolve();
           }, 1));

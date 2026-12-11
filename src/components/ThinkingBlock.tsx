@@ -77,9 +77,16 @@ export const ThinkingBlock = React.memo(({
   globalExpanded,
 }: ThinkingBlockProps) => {
   const [open, setOpen] = useState(streaming);
-  const [elapsedMs, setElapsedMs] = useState(() => (completedAt ?? Date.now()) - startedAt);
+  const [elapsedMs, setElapsedMs] = useState<number | null>(() => {
+    if (completedAt !== undefined) return Math.max(0, completedAt - startedAt);
+    if (streaming) return Math.max(0, Date.now() - startedAt);
+    return null;
+  });
   const prevStreamingRef = useRef(streaming);
   const previousGlobalExpanded = useRef(globalExpanded);
+  const textRef = useRef(text);
+  textRef.current = text;
+  const revealTimerRef = useRef<number | null>(null);
 
   // Live CLI line-by-line reveal state (only active while streaming)
   const sliceSeqRef = useRef(0);
@@ -120,22 +127,61 @@ export const ThinkingBlock = React.memo(({
     if (streaming) {
       followRef.current = true;
       setOpen(true);
+      setElapsedMs(Math.max(0, Date.now() - startedAt));
       const timer = window.setInterval(() => {
-        setElapsedMs(Date.now() - startedAt);
+        setElapsedMs(Math.max(0, Date.now() - startedAt));
       }, 100);
       return () => window.clearInterval(timer);
     }
     if (wasStreaming) {
       setOpen(false);
     }
-    if (completedAt) {
+    if (completedAt !== undefined) {
       setElapsedMs(Math.max(100, completedAt - startedAt));
+    } else if (wasStreaming) {
+      setElapsedMs(Math.max(100, Date.now() - startedAt));
     }
   }, [streaming, startedAt, completedAt]);
 
+  // Ensure any active line-reveal timer is cleared on unmount.
+  useEffect(() => {
+    return () => {
+      if (revealTimerRef.current !== null) {
+        window.clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const releaseNextSlice = useCallback(() => {
+    setStreamState((prev) => {
+      const latestText = textRef.current;
+      if (prev.shownLen >= latestText.length) return prev;
+      const nextEnd = nextThinkingRevealEnd(latestText, prev.shownLen);
+      const chunk = latestText.slice(prev.shownLen, nextEnd);
+      if (!chunk) return { ...prev, shownLen: nextEnd };
+      const startsLine = prev.shownLen === 0 || latestText[prev.shownLen - 1] === '\n';
+      const nextSlices = [...prev.slices, { id: ++sliceSeqRef.current, text: chunk, newLine: startsLine }];
+      let settledPrefix = prev.settledPrefix;
+      while (nextSlices.length > MAX_ANIMATED_SLICES) {
+        settledPrefix += nextSlices.shift()!.text;
+      }
+      return {
+        shownLen: nextEnd,
+        settledPrefix,
+        slices: nextSlices,
+      };
+    });
+  }, []);
+
   // Pace incoming thinking text out line-by-line like CLI stdout while streaming.
+  // Keep a single in-flight timer driven by textRef so rapid chunks never starve reveal ticks.
   useEffect(() => {
     if (!streaming || !shouldAnimateThinkingStream()) {
+      if (revealTimerRef.current !== null) {
+        window.clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = null;
+      }
       setStreamState((prev) =>
         prev.shownLen === text.length && prev.slices.length === 0 && prev.settledPrefix === text
           ? prev
@@ -145,31 +191,15 @@ export const ThinkingBlock = React.memo(({
     }
 
     if (text.length < streamState.shownLen) {
+      if (revealTimerRef.current !== null) {
+        window.clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = null;
+      }
       setStreamState({ shownLen: text.length, settledPrefix: text, slices: [] });
       return;
     }
 
     if (streamState.shownLen >= text.length) return;
-
-    const releaseNextSlice = () => {
-      setStreamState((prev) => {
-        if (prev.shownLen >= text.length) return prev;
-        const nextEnd = nextThinkingRevealEnd(text, prev.shownLen);
-        const chunk = text.slice(prev.shownLen, nextEnd);
-        if (!chunk) return { ...prev, shownLen: nextEnd };
-        const startsLine = prev.shownLen === 0 || text[prev.shownLen - 1] === '\n';
-        const nextSlices = [...prev.slices, { id: ++sliceSeqRef.current, text: chunk, newLine: startsLine }];
-        let settledPrefix = prev.settledPrefix;
-        while (nextSlices.length > MAX_ANIMATED_SLICES) {
-          settledPrefix += nextSlices.shift()!.text;
-        }
-        return {
-          shownLen: nextEnd,
-          settledPrefix,
-          slices: nextSlices,
-        };
-      });
-    };
 
     // Emit the very first line immediately so there is zero blank delay.
     if (streamState.shownLen === 0 && text.length > 0) {
@@ -177,10 +207,14 @@ export const ThinkingBlock = React.memo(({
       return;
     }
 
+    if (revealTimerRef.current !== null) return;
+
     const delay = thinkingStepDelayMs(text.length - streamState.shownLen);
-    const timer = window.setTimeout(releaseNextSlice, delay);
-    return () => window.clearTimeout(timer);
-  }, [streaming, text, streamState.shownLen]);
+    revealTimerRef.current = window.setTimeout(() => {
+      revealTimerRef.current = null;
+      releaseNextSlice();
+    }, delay);
+  }, [streaming, text, streamState.shownLen, releaseNextSlice]);
 
   const pinToBottom = useCallback(() => {
     const el = contentRef.current;
@@ -221,7 +255,7 @@ export const ThinkingBlock = React.memo(({
     followRef.current = false;
   }, []);
 
-  const duration = formatVerbDuration(elapsedMs);
+  const duration = elapsedMs !== null ? formatVerbDuration(elapsedMs) : null;
   const lineCount = useMemo(() => !open && text ? text.split('\n').filter((l) => l.trim()).length : 0, [open, text]);
 
   return (
@@ -237,14 +271,16 @@ export const ThinkingBlock = React.memo(({
           <>
             <BlossomSpinner />
             <TerminalShimmerText text={`${resolvedVerb.active}…`} />
-            <span className="tabular" style={{ color: 'var(--fg-dim)' }}>
-              ({duration})
-            </span>
+            {duration && (
+              <span className="tabular" style={{ color: 'var(--fg-dim)' }}>
+                ({duration})
+              </span>
+            )}
           </>
         ) : (
           <>
             <span style={{ color: 'var(--fg-secondary)', fontWeight: 600 }}>
-              {resolvedVerb.past} for {duration}
+              {duration ? `${resolvedVerb.past} for ${duration}` : resolvedVerb.past}
             </span>
             {!open && lineCount > 0 && (
               <span className="tabular" style={{ color: 'var(--fg-dim)' }}>
