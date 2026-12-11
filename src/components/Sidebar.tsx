@@ -112,6 +112,7 @@ interface SidebarProps {
   sessions: SessionSummary[];
   sessionOrder?: string[];
   runningSessions: ReadonlySet<string>;
+  awaitingApprovalSessions?: ReadonlySet<string>;
   unreadSessions?: ReadonlySet<string>;
   deletingSessions?: ReadonlySet<string>;
   activeSessionId: string | null;
@@ -167,6 +168,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   sessions,
   sessionOrder = [],
   runningSessions,
+  awaitingApprovalSessions,
   unreadSessions,
   deletingSessions,
   activeSessionId,
@@ -545,7 +547,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const isDeleting = Boolean(deletingSessions?.has(session.sessionId));
     const isConfirmingDelete = !isDeleting && confirmDeleteId === session.sessionId;
     const isRunning = runningSessions.has(session.sessionId);
-    const isUnread = !isRunning && Boolean(unreadSessions?.has(session.sessionId));
+    const isAwaitingApproval = Boolean(awaitingApprovalSessions?.has(session.sessionId));
+    const isUnread = !isRunning && !isAwaitingApproval && Boolean(unreadSessions?.has(session.sessionId));
     const isForked = Boolean(session.forked);
     const isRenaming = !isDeleting && renamingId === session.sessionId;
     const canDrag =
@@ -557,7 +560,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const isDragging = draggingItem?.kind === dragKind && draggingItem.id === session.sessionId;
     const dropPos =
       dropTarget?.kind === dragKind && dropTarget.id === session.sessionId ? dropTarget.position : undefined;
-    const statusPrefix = isDeleting ? 'Deleting · ' : isLoading ? 'Loading · ' : isRunning ? 'Running · ' : isUnread ? 'Unread response · ' : '';
+    const statusPrefix = isDeleting
+      ? 'Deleting · '
+      : isLoading
+        ? 'Loading · '
+        : isAwaitingApproval
+          ? 'Awaiting approval · '
+          : isRunning
+            ? 'Running · '
+            : isUnread
+              ? 'Unread response · '
+              : '';
     const locationLabel = isStandaloneRow ? 'Standalone chat (isolated)' : shortHome(session.cwd);
     const rowStyle =
       revealDelayIndex !== undefined
@@ -581,6 +594,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         data-drop-position={dropPos}
         aria-busy={isLoading || isDeleting || undefined}
         data-running={isRunning}
+        data-awaiting-approval={isAwaitingApproval || undefined}
         data-unread={isUnread}
         data-forked={isForked || undefined}
         data-renaming={isRenaming || undefined}
@@ -724,7 +738,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <CloseIcon />
                     </button>
                   )}
-                  {isRunning ? (
+                  {isAwaitingApproval ? (
+                    <span
+                      className="session-approval-label"
+                      role="status"
+                      aria-label="Awaiting approval"
+                      title="Awaiting approval — action required"
+                    >
+                      <span className="session-approval-light" aria-hidden="true" />
+                      <span>ask</span>
+                    </span>
+                  ) : isRunning ? (
                     <span className="session-running-label" role="status" aria-label="Running">
                       <span className="session-running-light" aria-hidden="true" />
                       <span>run</span>
@@ -751,7 +775,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
     );
-  }, [activeSessionId, pendingSessionId, deletingSessions, confirmDeleteId, runningSessions, unreadSessions, renamingId, renameDraft, onSelectSession, onRenameSession, onDeleteSession, onReorderSessions, draggingItem, dropTarget, handleItemDragStart, handleItemDragOver, handleItemDragLeave, handleItemDrop, clearDragState, startRename, cancelRename, commitRename, minute]);
+  }, [activeSessionId, pendingSessionId, deletingSessions, confirmDeleteId, runningSessions, awaitingApprovalSessions, unreadSessions, renamingId, renameDraft, onSelectSession, onRenameSession, onDeleteSession, onReorderSessions, draggingItem, dropTarget, handleItemDragStart, handleItemDragOver, handleItemDragLeave, handleItemDrop, clearDragState, startRename, cancelRename, commitRename, minute]);
 
   const standaloneSessionRows = useMemo(
     () =>
@@ -977,6 +1001,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     Boolean(activeSessionId) &&
                     !pendingSessionId &&
                     visibleSessions.some((s) => s.sessionId === activeSessionId);
+                  const hasAwaitingApproval = allSessions.some((s) => awaitingApprovalSessions?.has(s.sessionId));
+                  const hasVisibleAwaitingApproval =
+                    isExpanded && visibleSessions.some((s) => awaitingApprovalSessions?.has(s.sessionId));
+                  const showWsApprovalBeacon = hasAwaitingApproval && !hasVisibleAwaitingApproval;
                   const canDragWs = Boolean(onReorderWorkspaces) && workspaces.length > 1;
                   const isDraggingWs = draggingItem?.kind === 'workspace' && draggingItem.id === norm;
                   const dropPosWs =
@@ -997,6 +1025,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         data-active={isActive}
                         data-expanded={isExpanded}
                         data-has-active-child={hasActiveVisibleSession || undefined}
+                        data-awaiting-approval={hasAwaitingApproval || undefined}
                         data-empty={!hasSessions || undefined}
                         data-workspace-path={ws}
                         data-dragging={isDraggingWs || undefined}
@@ -1038,6 +1067,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           </span>
                           <span className="ws-item-name">{workspaceName(ws)}</span>
                           {isPending && <span className="ws-item-pending">opening…</span>}
+                          {showWsApprovalBeacon && (
+                            <span
+                              className="ws-approval-light"
+                              role="status"
+                              aria-label="Session awaiting approval"
+                              title="A session in this workspace is awaiting approval"
+                            />
+                          )}
                           {totalCount > 0 && <span className="ws-item-count tabular">{totalCount}</span>}
                         </button>
 
@@ -1163,6 +1200,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <ChevronIcon open={standaloneOpen} className="section-chevron-svg" />
               <span>standalone</span>
               <span className="sidebar-section-count tabular">({standaloneSessions.length})</span>
+              {!standaloneOpen &&
+                standaloneSessions.some((s) => awaitingApprovalSessions?.has(s.sessionId)) && (
+                  <span
+                    className="ws-approval-light"
+                    role="status"
+                    aria-label="Standalone chat awaiting approval"
+                    title="A standalone chat is awaiting approval"
+                  />
+                )}
             </button>
 
             <button

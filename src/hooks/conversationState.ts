@@ -158,6 +158,11 @@ export function isCompactPrompt(text: string): boolean {
   return /^\/compact(?:\s|$)/i.test(text.trim());
 }
 
+export function hasPendingPermission(view: Conversation | undefined): boolean {
+  if (!view || view.turn === null) return false;
+  return view.entries.some((entry) => entry.kind === 'permission' && !entry.permission.resolved);
+}
+
 export function beginPromptTurn(
   view: Conversation,
   reqId: number,

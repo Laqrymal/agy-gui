@@ -53,6 +53,23 @@
   }
 }
 
+/* High-visibility blinking beacon when a running session is awaiting user approval */
+@keyframes session-approval-blink {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1.08);
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--ansi-red) 28%, transparent),
+      0 0 8px color-mix(in srgb, var(--ansi-red) 82%, transparent);
+  }
+  50% {
+    opacity: 0.2;
+    transform: scale(0.84);
+    box-shadow: none;
+  }
+}
+
 /* Crisp blinking yellow dot for running / pending tool calls */
 @keyframes tool-dot-blink {
   0%,
@@ -1250,6 +1267,8 @@
   .stream-cursor,
   .tps-led,
   .session-running-light,
+  .session-approval-light,
+  .ws-approval-light,
   .dock-caret-glyph,
   .dock-launch-ghost,
   .dock-transmit-beam-head,

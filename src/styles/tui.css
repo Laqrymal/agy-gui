@@ -1124,8 +1124,8 @@ textarea:focus-visible {
   display: inline-flex;
 }
 
-.session-item:not([data-running='true']):hover .session-item-time,
-.session-item:not([data-running='true']):has(:focus-visible) .session-item-time {
+.session-item:not([data-running='true']):not([data-awaiting-approval='true']):hover .session-item-time,
+.session-item:not([data-running='true']):not([data-awaiting-approval='true']):has(:focus-visible) .session-item-time {
   display: none;
 }
 
@@ -1306,7 +1306,48 @@ textarea:focus-visible {
   animation: session-light-blink 950ms steps(2, end) infinite;
 }
 
-.app-shell[data-fx='off'] .session-running-light {
+.session-item[data-awaiting-approval='true']:not([data-active='true']) {
+  background: color-mix(in srgb, var(--ansi-red) 7%, transparent);
+}
+
+.session-item[data-awaiting-approval='true']:not([data-active='true']):hover {
+  background: color-mix(in srgb, var(--ansi-red) 12%, var(--bg-hover));
+}
+
+.session-item[data-awaiting-approval='true'] .session-item-title {
+  color: var(--fg-primary);
+  font-weight: 500;
+}
+
+.session-approval-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ansi-red);
+  border: 1px solid color-mix(in srgb, var(--ansi-red) 52%, transparent);
+  background: color-mix(in srgb, var(--ansi-red) 13%, transparent);
+  flex-shrink: 0;
+}
+
+.session-approval-light,
+.ws-approval-light {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ansi-red);
+  flex-shrink: 0;
+  animation: session-approval-blink 760ms ease-in-out infinite;
+}
+
+.app-shell[data-fx='off'] .session-running-light,
+.app-shell[data-fx='off'] .session-approval-light,
+.app-shell[data-fx='off'] .ws-approval-light {
   animation: none !important;
 }
 

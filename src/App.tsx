@@ -1311,6 +1311,7 @@ export const App: React.FC = () => {
       <div className="app-body">
         <Sidebar
           runningSessions={acp.runningSessions}
+          awaitingApprovalSessions={acp.awaitingApprovalSessions}
           unreadSessions={acp.unreadSessions}
           collapsed={sidebarCollapsed}
           motionPhase={leftRailMotion.phase}

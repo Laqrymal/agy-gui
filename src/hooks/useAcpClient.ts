@@ -14,6 +14,7 @@ import {
   conversation,
   finishStreamingEntries,
   finishTurn,
+  hasPendingPermission,
   uid,
   type Conversation,
 } from './conversationState';
@@ -228,6 +229,8 @@ export function useAcpClient(
     return preferredWorkspaceChats(sessions, lastUsedSessions);
   }, [index]);
   const [runningSessions, setRunningSessions] = useState<Set<string>>(() => new Set());
+  const [awaitingApprovalSessions, setAwaitingApprovalSessions] = useState<Set<string>>(() => new Set());
+  const awaitingApprovalRef = useRef<Set<string>>(awaitingApprovalSessions);
   const [unreadSessions, setUnreadSessions] = useState<Set<string>>(() => new Set());
   const unreadSessionsRef = useRef<Set<string>>(unreadSessions);
   const [deletingSessions, setDeletingSessions] = useState<Set<string>>(() => new Set());
@@ -411,6 +414,7 @@ export function useAcpClient(
       if (sessions.current.size > MAX_CACHED_SESSIONS) {
         const protectedIds = new Set<string>([next.id]);
         if (visible.current.id) protectedIds.add(visible.current.id);
+        for (const id of awaitingApprovalRef.current) protectedIds.add(id);
         for (const id of unreadSessionsRef.current) protectedIds.add(id);
         for (const id of Object.keys(queuedBySessionRef.current)) protectedIds.add(id);
         for (const id of autoRecoveryRef.current.keys()) protectedIds.add(id);
@@ -431,6 +435,11 @@ export function useAcpClient(
     if ((previous?.turn != null) !== (next.turn !== null) ||
         (next.turn !== null && (previous?.title !== next.title || previous?.startedAt !== next.startedAt))) {
       setRunningSessions(new Set([...sessions.current.values()].filter(s => s.turn !== null).map(s => s.id)));
+    }
+    if (hasPendingPermission(previous) !== hasPendingPermission(next)) {
+      const nextAwaiting = new Set([...sessions.current.values()].filter(hasPendingPermission).map(s => s.id));
+      awaitingApprovalRef.current = nextAwaiting;
+      setAwaitingApprovalSessions(nextAwaiting);
     }
     if (next.id && (select || next.turn !== null)) {
       markSessionRead(next.id);
@@ -690,6 +699,9 @@ export function useAcpClient(
       setIndex(null);
       requests.current.clear();
       setRunningSessions(new Set());
+      const emptyAwaiting = new Set<string>();
+      awaitingApprovalRef.current = emptyAwaiting;
+      setAwaitingApprovalSessions(emptyAwaiting);
       const emptyUnread = new Set<string>();
       unreadSessionsRef.current = emptyUnread;
       setUnreadSessions(emptyUnread);
@@ -857,6 +869,13 @@ export function useAcpClient(
             if (!prev.has(id)) return prev;
             const next = new Set(prev);
             next.delete(id);
+            return next;
+          });
+          setAwaitingApprovalSessions((prev) => {
+            if (!prev.has(id)) return prev;
+            const next = new Set(prev);
+            next.delete(id);
+            awaitingApprovalRef.current = next;
             return next;
           });
           markSessionRead(id);
@@ -1586,7 +1605,7 @@ export function useAcpClient(
         });
       }
     }
-    const trackedIds = new Set([...runningSessions, ...unreadSessions]);
+    const trackedIds = new Set([...runningSessions, ...awaitingApprovalSessions, ...unreadSessions]);
     for (const id of trackedIds) {
       if (knownIds.has(id) || addedMissing.has(id)) continue;
       const session = sessions.current.get(id);
@@ -1602,7 +1621,7 @@ export function useAcpClient(
       }
     }
     return missing.length ? [...missing, ...annotatedHistory] : annotatedHistory;
-  }, [history, runningSessions, unreadSessions, localForkedSessions, localStandaloneSessions, forkedSessionIds, customTitles, view.id, view.title, view.entries.length]);
+  }, [history, runningSessions, awaitingApprovalSessions, unreadSessions, localForkedSessions, localStandaloneSessions, forkedSessionIds, customTitles, view.id, view.title, view.entries.length]);
   const activeQueuedPrompts = useMemo(
     () => (view.id ? queuedBySession[view.id] ?? [] : []),
     [queuedBySession, view.id],
@@ -1647,7 +1666,7 @@ export function useAcpClient(
 
   return {
     wsConnected, acpReady, acpError, agentInfo, tierName, defaultCwd, standaloneRoot, isStandaloneSession, cwd: view.cwd, pendingCwd, pendingSession, switchingSession, submitStatus,
-    reportSystemError, sessionId: view.id || null, sessionTitle: view.title, sessions: listedSessions, runningSessions, unreadSessions, deletingSessions,
+    reportSystemError, sessionId: view.id || null, sessionTitle: view.title, sessions: listedSessions, runningSessions, awaitingApprovalSessions, unreadSessions, deletingSessions,
     configOptions: view.config, commands, entries: view.entries, queuedPrompts: activeQueuedPrompts,
     plan: view.plan, swarm, usage: view.usage, quotaData, quotaRefreshing, refreshQuota, isStreaming: view.turn !== null, turnStartedAt: view.startedAt,
     activeVerb: isSteeringActive ? 'Steering…' : view.cancelling ? 'Cancelling…' : view.activity,
