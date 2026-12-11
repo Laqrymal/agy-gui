@@ -6,6 +6,13 @@ import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { NEW_SESSION_MODE, type AuthMethodInfo, type AuthStatusResponse, type ConfigOption } from '../src/types/acp.js';
 
+export function buildAcpSpawnArgs(env: NodeJS.ProcessEnv = process.env): string[] {
+  // Default single-process mode reuses the warmed auth/model cache so new sessions
+  // open in ~7ms instead of cold-booting a ~300MB worker per session (~3-18s).
+  // Set AGY_ACP_PROCESS_PER_SESSION=1 to opt back into isolated OS workers.
+  return env.AGY_ACP_PROCESS_PER_SESSION === '1' ? ['acp', '--process-per-session'] : ['acp'];
+}
+
 export function buildEnrichedEnv(): NodeJS.ProcessEnv {
   const home = os.homedir();
   const extraPaths = [
@@ -135,7 +142,7 @@ export class AcpBridge extends EventEmitter {
     if (this.disposed) throw new Error('ACP bridge is closed');
     this.lastError = undefined;
 
-    const proc = spawn('agy', ['acp', '--process-per-session'], {
+    const proc = spawn('agy', buildAcpSpawnArgs(), {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...buildEnrichedEnv(), ...extraEnv },
     });

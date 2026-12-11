@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 
 const root = process.env.AGY_SERVER_TEST_ROOT;
-const { AcpBridge } = await import(root ? path.join(root, 'acp-bridge.js') : '../server/acp-bridge.ts');
+const { AcpBridge, buildAcpSpawnArgs } = await import(root ? path.join(root, 'acp-bridge.js') : '../server/acp-bridge.ts');
 const config = currentValue => [{ id: 'mode', currentValue, options: [{ value: 'auto' }, { value: 'default' }] }];
 
 test('new sessions select Auto without changing an explicitly opened history chat or fork', async t => {
@@ -70,4 +70,10 @@ test('recoverAutoMode quietly promotes degraded sessions once Auto is reachable 
   const recovered = await bridge.recoverAutoMode('degraded-1');
   assert.equal(recovered.ok, true);
   assert.deepEqual(recovered.configOptions, config('auto'));
+});
+
+test('buildAcpSpawnArgs uses fast single-process mode by default and honors process-per-session opt-in', () => {
+  assert.deepEqual(buildAcpSpawnArgs({}), ['acp']);
+  assert.deepEqual(buildAcpSpawnArgs({ AGY_ACP_PROCESS_PER_SESSION: '0' }), ['acp']);
+  assert.deepEqual(buildAcpSpawnArgs({ AGY_ACP_PROCESS_PER_SESSION: '1' }), ['acp', '--process-per-session']);
 });
