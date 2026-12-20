@@ -128,4 +128,6 @@ The installer script (`scripts/make-installer.sh`) automatically verifies the ad
 
 ## License
 
-[MIT](./LICENSE) © 2026 Laqrymal. Electron and Chromium third-party license notices are included in the installer's `Licenses/` directory.
+Laqrymal’s original work in this repository is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE).
+Electron, Chromium and other third-party components retain their own terms. The installer includes vendor notices in `Licenses/`. See [NOTICE](./NOTICE) for the prior MIT terms.
+Rights already granted under the previous MIT license remain in effect for copies received under those terms.
