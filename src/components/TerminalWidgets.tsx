@@ -2,9 +2,58 @@ import React, { useEffect, useState } from 'react';
 import type { InspectorTab, UsageInfo } from '../types/acp';
 
 const BRAILLE_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-const BLOSSOM_FRAMES = ['·', '✢', '✳', '∗', '✻', '✽', '✻', '∗', '✳', '✢'];
+const BLOSSOM_CYCLE = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1] as const;
 const WAVE_LEVELS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const DECODE_GLYPHS = '░▒▓█/─+:=*#';
+
+interface BlossomRay {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+function buildSymmetricRays(count: number, outerRadius: number, angleOffsetDeg: number, innerRadius = 0): BlossomRay[] {
+  const cx = 7;
+  const cy = 7;
+  const rays: BlossomRay[] = [];
+  for (let i = 0; i < count; i++) {
+    const rad = ((angleOffsetDeg + (360 / count) * i) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    rays.push({
+      x1: Number((cx + cos * innerRadius).toFixed(2)),
+      y1: Number((cy + sin * innerRadius).toFixed(2)),
+      x2: Number((cx + cos * outerRadius).toFixed(2)),
+      y2: Number((cy + sin * outerRadius).toFixed(2)),
+    });
+  }
+  return rays;
+}
+
+interface BlossomStageSpec {
+  rays: BlossomRay[];
+  strokeWidth: number;
+  coreRadius: number;
+}
+
+// Geometrically centered at (7, 7) so every frame shares the exact same visual
+// center without Unicode fallback font baseline jitter.
+const BLOSSOM_STAGES: readonly BlossomStageSpec[] = [
+  { rays: [], strokeWidth: 0, coreRadius: 0.9 },
+  { rays: buildSymmetricRays(4, 2.05, 0), strokeWidth: 0.95, coreRadius: 0 },
+  {
+    rays: [
+      ...buildSymmetricRays(4, 2.35, 0),
+      ...buildSymmetricRays(4, 1.85, 45),
+    ],
+    strokeWidth: 0.85,
+    coreRadius: 0,
+  },
+  { rays: buildSymmetricRays(6, 2.55, 30), strokeWidth: 0.95, coreRadius: 0 },
+  { rays: buildSymmetricRays(6, 2.75, 0), strokeWidth: 1.05, coreRadius: 0.7 },
+  { rays: buildSymmetricRays(6, 2.9, 30), strokeWidth: 1.15, coreRadius: 0.8 },
+];
 
 export function isMotionDisabled(): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') return true;
@@ -62,12 +111,34 @@ export const BlossomSpinner: React.FC<{ className?: string }> = ({ className }) 
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     if (!motionAllowed) return;
-    const id = window.setInterval(() => setFrame((f) => (f + 1) % BLOSSOM_FRAMES.length), 280);
+    const id = window.setInterval(() => setFrame((f) => (f + 1) % BLOSSOM_CYCLE.length), 280);
     return () => window.clearInterval(id);
   }, [motionAllowed]);
+  const stageIndex = motionAllowed ? BLOSSOM_CYCLE[frame] : 4;
+  const stage = BLOSSOM_STAGES[stageIndex];
   return (
-    <span className={className || 'tty-blossom-spinner'} aria-hidden="true">
-      {BLOSSOM_FRAMES[frame]}
+    <span
+      className={className || 'tty-blossom-spinner'}
+      data-frame={stageIndex}
+      aria-hidden="true"
+    >
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+        {stage.rays.map((ray, idx) => (
+          <line
+            key={idx}
+            x1={ray.x1}
+            y1={ray.y1}
+            x2={ray.x2}
+            y2={ray.y2}
+            stroke="currentColor"
+            strokeWidth={stage.strokeWidth}
+            strokeLinecap="round"
+          />
+        ))}
+        {stage.coreRadius > 0 && (
+          <circle cx="7" cy="7" r={stage.coreRadius} fill="currentColor" />
+        )}
+      </svg>
     </span>
   );
 };

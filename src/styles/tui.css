@@ -3489,11 +3489,26 @@ textarea:focus-visible {
 
 .tty-blossom-spinner {
   color: var(--accent);
-  text-shadow: var(--phosphor-glow);
-  font-weight: 700;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 14px;
-  text-align: center;
+  height: 14px;
+  flex-shrink: 0;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.tty-blossom-spinner svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+
+.app-shell[data-theme='chalkboard-light'] .tty-blossom-spinner svg {
+  filter: none;
 }
 
 /* Subtle discrete character-cell terminal luminance wave (no box, no color splash) */
