@@ -1423,6 +1423,7 @@ export const App: React.FC = () => {
             </header>
           )}
           <Transcript
+            theme={theme}
             sessionId={acp.sessionId}
             loadingSession={acp.pendingSession && (!acp.pendingSession.isStartup || Boolean(acp.sessionId)) ? acp.pendingSession : null}
             promptShortcutsEnabled={!lightboxImage && !settingsOpen && !paletteOpen && !swarmBoardOpen}

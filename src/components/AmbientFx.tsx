@@ -108,14 +108,24 @@ export const BootSequence: React.FC<BootSequenceProps> = ({
   const timers = useRef<number[]>([]);
 
   const shortCwd = cwd.replace(/^\/Users\/[^/]+/, '~') || '~';
-  const lines: Array<[string, string]> = [
-    ['tube', 'phosphor warm-up · scanline pitch 3px'],
-    ['raster', '53 sculptures · braille 36×17'],
-    ['palette', THEME_LABEL[theme] || theme],
-    ['tex', 'katex display plates'],
-    ['bridge', 'agy acp · stdio json-rpc'],
-    ['workspace', shortCwd],
-  ];
+  const isArasaka = theme === 'arasaka';
+  const lines: Array<[string, string]> = isArasaka
+    ? [
+        ['ice', 'blackwall perimeter · active'],
+        ['optic', 'kiroshi mk.4 · hud calibrated'],
+        ['engram', 'mikoshi neural deck · 20 tactical holos'],
+        ['stage', '12 arasaka protocols · 6-dot telemetry'],
+        ['bridge', 'agy acp · loopback 127.0.0.1'],
+        ['node', shortCwd],
+      ]
+    : [
+        ['tube', 'phosphor warm-up · scanline pitch 3px'],
+        ['raster', '53 sculptures · braille 36×17'],
+        ['palette', THEME_LABEL[theme] || theme],
+        ['tex', 'katex display plates'],
+        ['bridge', 'agy acp · stdio json-rpc'],
+        ['workspace', shortCwd],
+      ];
 
   const clearTimers = () => {
     timers.current.forEach((t) => window.clearTimeout(t));
@@ -178,14 +188,14 @@ export const BootSequence: React.FC<BootSequenceProps> = ({
     <div className="fx-boot" data-phase={phase} role="presentation">
       <div className="fx-boot-screen">
         <div className="fx-boot-head">
-          <span>AGY · tty0</span>
-          <span>{clock}</span>
+          <span>{isArasaka ? 'ARASAKA CORP // DECK BIOS v4.77' : 'AGY · tty0'}</span>
+          <span>{isArasaka ? `荒坂社 · ${clock}` : clock}</span>
         </div>
         {lines.slice(0, shown).map(([k, v]) => (
           <div key={k} className="fx-boot-line">
-            <span className="fx-boot-key">› {k}</span>
+            <span className="fx-boot-key">{isArasaka ? '//' : '›'} {k}</span>
             <span className="fx-boot-val">{v}</span>
-            <span className="fx-boot-ok">ok</span>
+            <span className="fx-boot-ok">{isArasaka ? 'SYNC' : 'ok'}</span>
           </div>
         ))}
         <div className="fx-boot-bar">

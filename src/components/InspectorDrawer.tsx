@@ -14,6 +14,7 @@ import { PaneLock } from './AmbientFx';
 import { GeminiPortrait } from './GeminiPortrait';
 import { GitPanel } from './GitPanel';
 import { PhysicsSculpture } from './PhysicsSculpture';
+import type { SculptureSpec } from '../data/physicsSculptures';
 import { SwarmSidePanel } from './SwarmBoard';
 import { TelemetryRail } from './TelemetryRail';
 import { BrailleSpinner, renderAsciiBar } from './TerminalWidgets';
@@ -103,6 +104,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   width = null,
 }) => {
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [activeSculpture, setActiveSculpture] = useState<SculptureSpec | null>(null);
 
   useEffect(() => {
     if (activeTab === 'usage' || activeTab === 'scope') {
@@ -264,13 +266,15 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           <>
             {theme === 'arasaka' && (
               <div className="arasaka-hud-sec-label">
-                <span>WAVEFORM</span>
-                <b>{isStreaming ? 'ACTIVE' : 'FIELD 01'}</b>
+                <span>{activeSculpture?.title || 'ARASAKA DECK'}</span>
+                <b>{isStreaming ? 'ACTIVE' : activeSculpture?.formula || 'FIELD 01'}</b>
               </div>
             )}
             <PhysicsSculpture
+              theme={theme}
               isStreaming={isStreaming}
               advanceSignal={sculptureAdvanceSignal}
+              onActiveSpecChange={setActiveSculpture}
             />
             <GeminiPortrait isStreaming={isStreaming} />
             {theme === 'arasaka' && (

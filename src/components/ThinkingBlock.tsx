@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   formatVerbDuration,
-  pickVerbForId,
+  resolveVerbForTheme,
   type ThinkingVerb,
 } from '../data/thinkingVerbs';
+import type { ThemeId } from '../types/acp';
 import { FoldBody } from './FoldBody';
 import { BlossomSpinner, TerminalShimmerText } from './TerminalWidgets';
 
@@ -14,6 +15,7 @@ interface ThinkingBlockProps {
   completedAt?: number;
   streaming?: boolean;
   verb?: ThinkingVerb;
+  theme?: ThemeId;
   globalExpanded: boolean | null;
 }
 
@@ -74,6 +76,7 @@ export const ThinkingBlock = React.memo(({
   completedAt,
   streaming = false,
   verb,
+  theme,
   globalExpanded,
 }: ThinkingBlockProps) => {
   const [open, setOpen] = useState(streaming);
@@ -111,7 +114,7 @@ export const ThinkingBlock = React.memo(({
   const followRef = useRef(true);
   const lastPinnedTopRef = useRef(0);
 
-  const resolvedVerb = useMemo(() => verb ?? pickVerbForId(id), [verb, id]);
+  const resolvedVerb = useMemo(() => resolveVerbForTheme(verb, id, theme), [verb, id, theme]);
 
   useEffect(() => {
     if (globalExpanded !== previousGlobalExpanded.current && globalExpanded !== null) {

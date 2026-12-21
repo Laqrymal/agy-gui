@@ -18,10 +18,23 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   await input.press('Enter');
   await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'arasaka');
 
-  // Verify spine, brand wordmark, Katana `//` prompt glyph, and pure neutral black bg
+  // Verify spine, brand wordmark, Katana `//` prompt glyph, Arasaka welcome stage, and pure neutral black bg
   assert.equal(await page.locator('.arasaka-spine').count(), 1);
   assert.equal(await page.locator('.arasaka-wordmark').count(), 1);
   assert.equal((await page.locator('.dock-caret-glyph').innerText()).trim(), '//');
+  assert.ok(
+    (await page.locator('.arasaka-stage-caption').innerText()).toLowerCase().includes('01/12'),
+    'ARASAKA welcome screen should show the 12-stage Arasaka ASCII deck'
+  );
+  await page.locator('.welcome-stage-canvas').click();
+  assert.ok(
+    (await page.locator('.arasaka-stage-caption').innerText()).toLowerCase().includes('02/12'),
+    'Clicking ARASAKA welcome stage should cycle through Arasaka ASCII animations'
+  );
+  assert.ok(
+    (await page.locator('.arasaka-hud-sec-label').first().innerText()).includes('ARASAKA MON'),
+    'ARASAKA upper-right HUD should lead with the 3D Arasaka Mon sculpture'
+  );
 
   const colors = await page.evaluate(() => {
     const shellBg = getComputedStyle(document.querySelector('.app-shell')).backgroundColor;

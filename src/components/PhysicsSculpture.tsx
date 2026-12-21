@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { COLS, PHYSICS_SCULPTURES, ROWS } from '../data/physicsSculptures';
+import { ARASAKA_SCULPTURES } from '../data/arasakaSculptures';
+import { COLS, PHYSICS_SCULPTURES, ROWS, type SculptureSpec } from '../data/physicsSculptures';
+import type { ThemeId } from '../types/acp';
 import { isMotionDisabled, useMotionAllowed } from './TerminalWidgets';
 
 // One full Cytus scan turn: down (0 → 1, reveals next sculpture behind the line)
@@ -10,8 +12,8 @@ const STREAMING_SPEED_MULT = 1.15;
 const MANUAL_WIPE_DURATION_MS = 850;
 const TICK_MS = 55;
 
-function buildShuffledDeck(avoidFirst?: number): number[] {
-  const arr = Array.from({ length: PHYSICS_SCULPTURES.length }, (_, i) => i);
+function buildShuffledDeck(length: number, avoidFirst?: number): number[] {
+  const arr = Array.from({ length }, (_, i) => i);
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
@@ -68,15 +70,24 @@ interface SculptureTickState {
 }
 
 interface PhysicsSculptureProps {
+  theme?: ThemeId;
   isStreaming: boolean;
   advanceSignal: number;
+  onActiveSpecChange?: (spec: SculptureSpec) => void;
 }
 
 export const PhysicsSculpture = React.memo(({
+  theme = 'obsidian-amber',
   isStreaming,
   advanceSignal,
+  onActiveSpecChange,
 }: PhysicsSculptureProps) => {
-  const [initialDeck] = useState(() => buildShuffledDeck());
+  const isArasaka = theme === 'arasaka';
+  const catalog = isArasaka ? ARASAKA_SCULPTURES : PHYSICS_SCULPTURES;
+  const catalogLenRef = useRef(catalog.length);
+  catalogLenRef.current = catalog.length;
+
+  const [initialDeck] = useState(() => buildShuffledDeck(catalog.length));
   const deckRef = useRef(initialDeck);
   const deckPosRef = useRef(0);
 
@@ -89,6 +100,26 @@ export const PhysicsSculpture = React.memo(({
     phase: 0.5,
     excited: 0,
   }));
+
+  const prevArasakaRef = useRef(isArasaka);
+  useEffect(() => {
+    if (prevArasakaRef.current === isArasaka) return;
+    prevArasakaRef.current = isArasaka;
+    const fresh = buildShuffledDeck(catalog.length);
+    if (isArasaka) {
+      // Lead with the signature 3D Arasaka Crest when switching into ARASAKA
+      const crestPos = fresh.indexOf(0);
+      if (crestPos > 0) [fresh[0], fresh[crestPos]] = [fresh[crestPos], fresh[0]];
+    }
+    deckRef.current = fresh;
+    deckPosRef.current = 0;
+    setState((prev) => ({
+      ...prev,
+      currentIndex: fresh[0],
+      prevIndex: null,
+      turnPos: 1.1,
+    }));
+  }, [isArasaka, catalog.length]);
 
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
@@ -105,7 +136,7 @@ export const PhysicsSculpture = React.memo(({
   const pickNextFromDeck = useCallback((curr: number): number => {
     deckPosRef.current += 1;
     if (deckPosRef.current >= deckRef.current.length) {
-      deckRef.current = buildShuffledDeck(curr);
+      deckRef.current = buildShuffledDeck(catalogLenRef.current, curr);
       deckPosRef.current = 0;
     }
     return deckRef.current[deckPosRef.current];
@@ -190,9 +221,14 @@ export const PhysicsSculpture = React.memo(({
     return () => window.clearInterval(id);
   }, [pickNextFromDeck, motionAllowed]);
 
-  const currentSpec = PHYSICS_SCULPTURES[state.currentIndex];
-  const prevSpec = state.prevIndex !== null ? PHYSICS_SCULPTURES[state.prevIndex] : null;
+  const currentSpec = catalog[state.currentIndex % catalog.length] ?? catalog[0];
+  const prevSpec =
+    state.prevIndex !== null ? (catalog[state.prevIndex % catalog.length] ?? null) : null;
   const isWiping = prevSpec !== null && state.turnPos < 1;
+
+  useEffect(() => {
+    onActiveSpecChange?.(currentSpec);
+  }, [currentSpec, onActiveSpecChange]);
 
   // Linear Cytus active scan-line quantized to exact ASCII character rows (0..ROWS-1)
   const scanNorm = state.turnPos < 1 ? state.turnPos : 2 - state.turnPos;

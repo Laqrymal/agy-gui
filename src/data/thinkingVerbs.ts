@@ -63,6 +63,57 @@ export const THINKING_VERBS: readonly ThinkingVerb[] = [
   { active: 'Reconciling', past: 'Reconciled' },
 ];
 
+/**
+ * Arasaka corporate cyberdeck activity verbs (active only in the ARASAKA theme).
+ */
+export const ARASAKA_THINKING_VERBS: readonly ThinkingVerb[] = [
+  { active: 'Decrypting', past: 'Decrypted' },
+  { active: 'Breaching', past: 'Breached' },
+  { active: 'Routing', past: 'Routed' },
+  { active: 'Compiling ICE', past: 'Compiled ICE' },
+  { active: 'Scanning ICE', past: 'Scanned ICE' },
+  { active: 'Syncing Engram', past: 'Synced Engram' },
+  { active: 'Jacking In', past: 'Jacked In' },
+  { active: 'Spoofing', past: 'Spoofed' },
+  { active: 'Probing Subnet', past: 'Probed Subnet' },
+  { active: 'Indexing Mikoshi', past: 'Indexed Mikoshi' },
+  { active: 'Tracing', past: 'Traced' },
+  { active: 'Uploading Daemon', past: 'Uploaded Daemon' },
+  { active: 'Locking Optics', past: 'Locked Optics' },
+  { active: 'Overclocking', past: 'Overclocked' },
+  { active: 'Hashing', past: 'Hashed' },
+  { active: 'Bypassing ICE', past: 'Bypassed ICE' },
+  { active: 'Handshaking', past: 'Handshook' },
+  { active: 'Decoding', past: 'Decoded' },
+  { active: 'Intercepting', past: 'Intercepted' },
+  { active: 'Auditing', past: 'Audited' },
+  { active: 'Calibrating', past: 'Calibrated' },
+  { active: 'Verifying', past: 'Verified' },
+  { active: 'Parsing', past: 'Parsed' },
+  { active: 'Executing', past: 'Executed' },
+  { active: 'Triangulating', past: 'Triangulated' },
+  { active: 'Isolating', past: 'Isolated' },
+  { active: 'Encrypting', past: 'Encrypted' },
+  { active: 'Relaying', past: 'Relayed' },
+  { active: 'Linking', past: 'Linked' },
+  { active: 'Vectoring', past: 'Vectored' },
+  { active: 'Fortifying', past: 'Fortified' },
+  { active: 'Synthesizing', past: 'Synthesized' },
+  { active: 'Mapping Subnet', past: 'Mapped Subnet' },
+  { active: 'Tuning Relic', past: 'Tuned Relic' },
+  { active: 'Purging', past: 'Purged' },
+  { active: 'Resolving', past: 'Resolved' },
+];
+
+function hashSeed(seed: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 export function pickThinkingVerb(avoidActive?: string): ThinkingVerb {
   if (THINKING_VERBS.length <= 1) return THINKING_VERBS[0];
   let pick = THINKING_VERBS[Math.floor(Math.random() * THINKING_VERBS.length)];
@@ -74,13 +125,30 @@ export function pickThinkingVerb(avoidActive?: string): ThinkingVerb {
 }
 
 /** Stable deterministic verb for an existing entry ID (no flicker across renders). */
-export function pickVerbForId(id: string): ThinkingVerb {
-  let hash = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    hash ^= id.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+export function pickVerbForId(id: string, theme?: string): ThinkingVerb {
+  const pool = theme === 'arasaka' ? ARASAKA_THINKING_VERBS : THINKING_VERBS;
+  return pool[hashSeed(id) % pool.length];
+}
+
+export function resolveVerbForTheme(
+  verb: ThinkingVerb | undefined,
+  id: string,
+  theme?: string,
+): ThinkingVerb {
+  if (theme === 'arasaka') {
+    const seed = verb ? `${verb.active}:${id}` : id;
+    return ARASAKA_THINKING_VERBS[hashSeed(seed) % ARASAKA_THINKING_VERBS.length];
   }
-  return THINKING_VERBS[(hash >>> 0) % THINKING_VERBS.length];
+  return verb ?? pickVerbForId(id);
+}
+
+const DEFAULT_ACTIVE_VERB_SET = new Set(THINKING_VERBS.map((v) => `${v.active}…`));
+
+export function mapActiveVerbForTheme(activeVerb: string, theme?: string): string {
+  if (theme !== 'arasaka') return activeVerb;
+  if (!DEFAULT_ACTIVE_VERB_SET.has(activeVerb)) return activeVerb;
+  const mapped = ARASAKA_THINKING_VERBS[hashSeed(activeVerb) % ARASAKA_THINKING_VERBS.length];
+  return `${mapped.active}…`;
 }
 
 export function formatVerbDuration(ms: number): string {

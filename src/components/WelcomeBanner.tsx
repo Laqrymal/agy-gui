@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ARASAKA_WELCOME_STAGES } from '../data/arasakaWelcomeStages';
 import { WELCOME_STAGES } from '../data/welcomeStages';
-import type { ConfigOption } from '../types/acp';
+import type { ConfigOption, ThemeId } from '../types/acp';
 import { DecodeText, isMotionDisabled, useMotionAllowed } from './TerminalWidgets';
 import { effortIntensity } from './EffortSlider';
 
 interface WelcomeBannerProps {
+  theme?: ThemeId;
   acpReady: boolean;
   acpError?: string;
   agentVersion?: string;
@@ -22,6 +24,7 @@ const ASCII_MARK = [
 ].join('\n');
 
 export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
+  theme = 'obsidian-amber',
   acpReady,
   acpError,
   agentVersion,
@@ -31,9 +34,15 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   configOptions,
   onPickFolder,
 }) => {
-  const [stageIdx, setStageIdx] = useState(() => Math.floor(Math.random() * WELCOME_STAGES.length));
+  const isArasaka = theme === 'arasaka';
+  const stageDeck = isArasaka ? ARASAKA_WELCOME_STAGES : WELCOME_STAGES;
+  const [stageIdx, setStageIdx] = useState(() => Math.floor(Math.random() * stageDeck.length));
   const [tick, setTick] = useState(0);
   const motionAllowed = useMotionAllowed();
+
+  useEffect(() => {
+    setStageIdx(isArasaka ? 0 : Math.floor(Math.random() * WELCOME_STAGES.length));
+  }, [isArasaka]);
 
   useEffect(() => {
     if (!motionAllowed) return;
@@ -45,10 +54,8 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
     return () => window.clearInterval(id);
   }, [motionAllowed]);
 
-  const stageLines = useMemo(() => {
-    const stage = WELCOME_STAGES[stageIdx] ?? WELCOME_STAGES[0];
-    return stage.render(tick);
-  }, [stageIdx, tick]);
+  const activeStage = stageDeck[stageIdx % stageDeck.length] ?? stageDeck[0];
+  const stageLines = useMemo(() => activeStage.render(tick), [activeStage, tick]);
 
   const modelOpt = configOptions.find((c) => c.id === 'model');
   const effortOpt = configOptions.find((c) => c.id === 'thought_level');
@@ -89,7 +96,9 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
         <div className="welcome-meta-grid">
           <span className="meta-k">SESSION</span>
           <span className="meta-v" style={{ color: 'var(--accent-bright)', fontWeight: 700 }}>
-            <DecodeText text="ANTIGRAVITY INTERACTIVE TERMINAL" />
+            <DecodeText
+              text={isArasaka ? 'ARASAKA // MIKOSHI NEURAL INTERFACE' : 'ANTIGRAVITY INTERACTIVE TERMINAL'}
+            />
           </span>
 
           <span className="meta-k">TRANSPORT</span>
@@ -127,7 +136,8 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
       <div className="welcome-stage" aria-hidden="true">
         <pre
           className="welcome-stage-canvas"
-          onClick={() => setStageIdx((i) => (i + 1) % WELCOME_STAGES.length)}
+          onClick={() => setStageIdx((i) => (i + 1) % stageDeck.length)}
+          title="Click to cycle animation"
         >
           {stageLines.map((line, rIdx) => (
             <span key={rIdx} className="welcome-stage-row">
@@ -140,6 +150,15 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
             </span>
           ))}
         </pre>
+        {isArasaka && (
+          <div className="arasaka-stage-caption tabular">
+            <span>
+              {String((stageIdx % stageDeck.length) + 1).padStart(2, '0')}/
+              {String(stageDeck.length).padStart(2, '0')} · {activeStage.id.replace(/-/g, ' ')}
+            </span>
+            <span>CLICK STAGE TO CYCLE</span>
+          </div>
+        )}
       </div>
     </section>
   );

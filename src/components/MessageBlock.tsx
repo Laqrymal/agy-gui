@@ -17,10 +17,10 @@ import { splitMarkdown, type MarkdownChunks } from './markdownChunks';
 import rehypeHighlight from 'rehype-highlight';
 import {
   formatVerbDuration,
-  pickVerbForId,
+  resolveVerbForTheme,
   type ThinkingVerb,
 } from '../data/thinkingVerbs';
-import type { AttachmentItem, SlashCommandItem, TurnUsage } from '../types/acp';
+import type { AttachmentItem, SlashCommandItem, ThemeId, TurnUsage } from '../types/acp';
 
 function normalizeMathDelimiters(md: string): string {
   const segments = md.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
@@ -467,6 +467,7 @@ interface AssistantMessageProps {
   completedAt?: number;
   usage?: TurnUsage;
   verb?: ThinkingVerb;
+  theme?: ThemeId;
 }
 
 export const AssistantMessageBlock = React.memo(({
@@ -478,6 +479,7 @@ export const AssistantMessageBlock = React.memo(({
   completedAt,
   usage,
   verb,
+  theme,
 }: AssistantMessageProps) => {
   const [copiedAll, setCopiedAll] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -491,7 +493,7 @@ export const AssistantMessageBlock = React.memo(({
     };
   }, []);
 
-  const resolvedVerb = useMemo(() => verb ?? pickVerbForId(id), [verb, id]);
+  const resolvedVerb = useMemo(() => resolveVerbForTheme(verb, id, theme), [verb, id, theme]);
   const durationLabel = completedAt ? formatVerbDuration(completedAt - startedAt) : null;
 
   const handleCopyMarkdown = () => {

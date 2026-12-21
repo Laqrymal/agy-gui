@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { mapActiveVerbForTheme } from '../data/thinkingVerbs';
 import type {
   AttachmentItem,
   ConfigOption,
   PendingSessionInfo,
   PlanEntry,
   SlashCommandItem,
+  ThemeId,
   TranscriptEntry,
 } from '../types/acp';
 import { AssistantMessageBlock, UserMessageBlock } from './MessageBlock';
@@ -29,6 +31,7 @@ import { WelcomeBanner } from './WelcomeBanner';
 const scrollRoundingPx = 1;
 
 interface TranscriptProps {
+  theme?: ThemeId;
   sessionId: string | null;
   loadingSession?: PendingSessionInfo | null;
   promptShortcutsEnabled: boolean;
@@ -70,6 +73,7 @@ function TurnElapsedClock({ turnStartedAt }: { turnStartedAt: number | null }) {
 }
 
 export const Transcript: React.FC<TranscriptProps> = ({
+  theme = 'obsidian-amber',
   sessionId,
   loadingSession = null,
   promptShortcutsEnabled,
@@ -487,6 +491,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
             completedAt={entry.completedAt}
             streaming={entry.streaming}
             verb={entry.verb}
+            theme={theme}
             globalExpanded={globalExpanded}
           />
         );
@@ -528,6 +533,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
             completedAt={entry.completedAt}
             usage={entry.usage}
             verb={entry.verb}
+            theme={theme}
           />
         );
       }
@@ -577,7 +583,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
       return renderEntry(node.entry, node.originalIndex, false);
     }).filter(row => row !== null);
   },
-    [displayNodes, entries.length, plan, isStreaming, userActions, commands, globalExpanded, activePermissionId, onRespondPermission, showPromptDiff, gitEnabled, autoExpandPromptDiff, onOpenGitPanel, onGitMutated, onMarkTurnDiffReverted, justFinishedTurnId, landingId]);
+    [displayNodes, entries.length, plan, isStreaming, userActions, commands, globalExpanded, activePermissionId, onRespondPermission, showPromptDiff, gitEnabled, autoExpandPromptDiff, onOpenGitPanel, onGitMutated, onMarkTurnDiffReverted, justFinishedTurnId, landingId, theme]);
 
   // Small, stable groups bound layout and paint work without estimating
   // page heights or removing any selectable rows and controls.
@@ -622,6 +628,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
           <div className="transcript-inner tty-session-redraw">
             {entries.length === 0 ? (
               <WelcomeBanner
+                theme={theme}
                 acpReady={acpReady}
                 acpError={acpError}
                 agentVersion={agentVersion}
@@ -638,7 +645,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
                 {isStreaming && !hasRunningCompact && (
                   <div className="tui-activity-row tty-entry" role="status">
                     <BlossomSpinner />
-                    <TerminalShimmerText text={activeVerb} />
+                    <TerminalShimmerText text={mapActiveVerbForTheme(activeVerb, theme)} />
                     <span className="activity-meta tabular">
                       (<TurnElapsedClock turnStartedAt={turnStartedAt} /> · esc to interrupt)
                     </span>
