@@ -642,7 +642,7 @@
 }
 
 [data-theme='arasaka'] .tui-user-text {
-  font-size: 13.5px;
+  font-size: var(--font-size-base, 13px);
   font-weight: 600;
   color: #f2f2f2;
 }
@@ -826,7 +826,7 @@
 }
 
 [data-theme='arasaka'] .dock-textarea {
-  font-size: 13px;
+  font-size: var(--font-size-base, 13px);
   color: #f0f0f0;
 }
 

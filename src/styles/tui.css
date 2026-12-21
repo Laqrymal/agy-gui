@@ -2945,14 +2945,14 @@ textarea:focus-visible {
 
 .app-shell[data-font-mode='hybrid-prose'] .assistant-markdown {
   font-family: var(--font-prose);
-  font-size: 15px;
+  font-size: var(--font-size-base, 13px);
   line-height: 1.66;
 }
 
 .app-shell[data-font-mode='hybrid-prose'] .assistant-markdown code,
 .app-shell[data-font-mode='hybrid-prose'] .assistant-markdown pre {
   font-family: var(--font-code);
-  font-size: 12.5px;
+  font-size: calc(var(--font-size-base, 13px) - 0.5px);
 }
 
 .assistant-markdown > :first-child,

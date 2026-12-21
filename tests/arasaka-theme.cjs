@@ -93,6 +93,22 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   });
   assert.ok(railDelta !== null && railDelta < 0.25, `Vertical rail must align with diamond center (delta=${railDelta})`);
 
+  // Verify user text, input box, and assistant replies obey --font-size-base
+  const fontSizes = await page.evaluate(() => {
+    document.documentElement.style.setProperty('--font-size-base', '12px');
+    const userText = document.querySelector('.tui-user-text');
+    const textarea = document.querySelector('.dock-textarea');
+    const assistant = document.querySelector('.assistant-markdown');
+    return {
+      user: userText ? getComputedStyle(userText).fontSize : null,
+      input: textarea ? getComputedStyle(textarea).fontSize : null,
+      assistant: assistant ? getComputedStyle(assistant).fontSize : null,
+    };
+  });
+  assert.equal(fontSizes.user, '12px', 'ARASAKA user message text must obey --font-size-base');
+  assert.equal(fontSizes.input, '12px', 'ARASAKA input box must obey --font-size-base');
+  assert.equal(fontSizes.assistant, '12px', 'ARASAKA assistant text must obey --font-size-base');
+
   // Verify placeholder leaves leading space for the hollow block cursor
   const placeholder = await input.getAttribute('placeholder');
   assert.ok(placeholder && placeholder.startsWith('  '), 'ARASAKA placeholder must preserve leading spaces for the block cursor');
