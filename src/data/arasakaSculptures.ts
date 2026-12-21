@@ -618,7 +618,7 @@ function renderCyberTorii(phase: number): string[] {
 }
 
 export const ARASAKA_SCULPTURES: readonly SculptureSpec[] = [
-  { id: 'arasaka-mon-3d', title: 'ARASAKA MON', formula: '荒坂社 // SEAL 01', render: renderArasakaMon3D },
+  { id: 'arasaka-mon-3d', title: 'ARASAKA MON', formula: 'CORP // SEAL 01', render: renderArasakaMon3D },
   { id: 'relic-chip-3d', title: 'RELIC 2.0', formula: 'BIOCHIP // ENGRAM', render: renderRelicChip3D },
   { id: 'arasaka-tower-3d', title: 'ARASAKA TOWER', formula: 'CORPO PLAZA', render: renderArasakaTower3D },
   { id: 'blackwall-mesh', title: 'BLACKWALL ICE', formula: 'FIREWALL // MESH', render: renderBlackwallMesh },
@@ -637,5 +637,5 @@ export const ARASAKA_SCULPTURES: readonly SculptureSpec[] = [
   { id: 'arasaka-av4', title: 'ARASAKA AV-4', formula: 'AERODYNE UNIT', render: renderArasakaAV4 },
   { id: 'synapse-burst', title: 'SYNAPSE NET', formula: 'NEURAL GRAPH', render: renderSynapseGraph },
   { id: 'ice-pyramid', title: 'ICE PYRAMID', formula: 'TIER-5 BARRIER', render: renderIcePyramid },
-  { id: 'arasaka-torii', title: 'CYBER TORII', formula: 'SHRINE // 荒坂', render: renderCyberTorii },
+  { id: 'arasaka-torii', title: 'CYBER TORII', formula: 'GATE // SECTOR 09', render: renderCyberTorii },
 ];

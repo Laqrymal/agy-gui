@@ -45,10 +45,6 @@ export const ArasakaSpine: React.FC<ArasakaSpineProps> = ({
         <span className="arasaka-spine-thread" />
       </div>
 
-      <div className="arasaka-spine-kanji" aria-hidden="true">
-        荒坂社
-      </div>
-
       <div className="arasaka-spine-utils">
         <button
           type="button"

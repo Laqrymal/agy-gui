@@ -189,7 +189,7 @@ export const BootSequence: React.FC<BootSequenceProps> = ({
       <div className="fx-boot-screen">
         <div className="fx-boot-head">
           <span>{isArasaka ? 'ARASAKA CORP // DECK BIOS v4.77' : 'AGY · tty0'}</span>
-          <span>{isArasaka ? `荒坂社 · ${clock}` : clock}</span>
+          <span>{isArasaka ? `ARASAKA · ${clock}` : clock}</span>
         </div>
         {lines.slice(0, shown).map(([k, v]) => (
           <div key={k} className="fx-boot-line">

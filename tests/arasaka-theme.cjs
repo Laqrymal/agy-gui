@@ -18,9 +18,22 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   await input.press('Enter');
   await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'arasaka');
 
-  // Verify spine, brand wordmark, Katana `//` prompt glyph, Arasaka welcome stage, and pure neutral black bg
+  // Verify spine, brand wordmark, Katana `//` prompt glyph, Arasaka welcome stage, breathing Mon backdrop, no Chinese watermark, and pure neutral black bg
   assert.equal(await page.locator('.arasaka-spine').count(), 1);
+  assert.equal(await page.locator('.arasaka-spine-kanji').count(), 0, 'ARASAKA spine should not render Chinese watermark text');
   assert.equal(await page.locator('.arasaka-wordmark').count(), 1);
+  assert.equal(await page.locator('.arasaka-gemini-backdrop .arasaka-backdrop-arcs').count(), 1);
+  assert.equal(await page.locator('.arasaka-gemini-backdrop .arasaka-backdrop-mon').count(), 1);
+  const backdropBox = await page.locator('.arasaka-gemini-backdrop').boundingBox();
+  assert.ok(
+    backdropBox && backdropBox.width > 140 && backdropBox.height > 140,
+    `ARASAKA Gemini backdrop must render with visible dimensions (got ${JSON.stringify(backdropBox)})`
+  );
+  const inspectorWatermark = await page.evaluate(() => {
+    const el = document.querySelector('#inspector-sidebar');
+    return el ? getComputedStyle(el, '::after').content : 'none';
+  });
+  assert.equal(inspectorWatermark, 'none', 'ARASAKA right HUD should not render Chinese watermark text');
   assert.equal((await page.locator('.dock-caret-glyph').innerText()).trim(), '//');
   assert.ok(
     (await page.locator('.arasaka-stage-caption').innerText()).toLowerCase().includes('01/12'),
@@ -187,5 +200,6 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'obsidian-amber');
   assert.equal(await page.locator('.arasaka-spine').count(), 0);
   assert.equal(await page.locator('.arasaka-horizon').count(), 0);
+  assert.equal(await page.locator('.arasaka-gemini-backdrop').count(), 0);
   assert.equal((await page.locator('.dock-caret-glyph').innerText()).trim(), '❯');
 });

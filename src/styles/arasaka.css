@@ -204,18 +204,8 @@
   );
 }
 
-.arasaka-spine-kanji {
-  margin-top: auto;
-  margin-bottom: 16px;
-  writing-mode: vertical-rl;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.44em;
-  color: #424242;
-  pointer-events: none;
-}
-
 .arasaka-spine-utils {
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1085,23 +1075,6 @@
   z-index: 3;
 }
 
-/* Giant quiet architectural 荒坂社 vertical watermark behind right HUD */
-[data-theme='arasaka'] .tui-inspector[data-open='true']::after {
-  content: '荒坂社';
-  position: absolute;
-  right: 12px;
-  top: 36px;
-  font-size: 152px;
-  font-weight: 900;
-  line-height: 0.9;
-  color: rgba(143, 12, 25, 0.065);
-  writing-mode: vertical-rl;
-  letter-spacing: 0.08em;
-  pointer-events: none;
-  user-select: none;
-  z-index: 0;
-}
-
 [data-theme='arasaka'] .inspector-stage {
   position: relative;
   z-index: 1;
@@ -1171,7 +1144,7 @@
   color: #c41b2b;
 }
 
-/* Crimson laser-projected Gemini Portrait */
+/* Crimson laser-projected Gemini Portrait + Breathing Arasaka Mon & Broken Arcs */
 [data-theme='arasaka'] .gemini-portrait-zone {
   position: relative;
   border: none;
@@ -1184,6 +1157,121 @@
   inset: 10px 0;
   background: radial-gradient(circle at 50% 50%, rgba(150, 13, 26, 0.14) 0%, transparent 68%);
   pointer-events: none;
+}
+
+[data-theme='arasaka'] .gemini-portrait-btn {
+  position: relative;
+  z-index: 2;
+}
+
+[data-theme='arasaka'] .arasaka-gemini-backdrop {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 92%;
+  height: 94%;
+  max-width: 252px;
+  max-height: 252px;
+  z-index: 1;
+  color: #b81827;
+  filter: drop-shadow(0 0 6px rgba(184, 24, 39, 0.35));
+  pointer-events: none;
+  overflow: visible;
+  transition: color 360ms ease, filter 360ms ease;
+}
+
+[data-theme='arasaka'] .arasaka-backdrop-arcs,
+[data-theme='arasaka'] .arasaka-backdrop-mon {
+  transform-box: view-box;
+  transform-origin: 120px 120px;
+}
+
+[data-theme='arasaka'] .arasaka-backdrop-arcs {
+  opacity: 0.52;
+}
+
+[data-theme='arasaka'] .arasaka-backdrop-mon {
+  opacity: 0.34;
+}
+
+[data-theme='arasaka'] .arasaka-gemini-backdrop[data-streaming='true'] {
+  color: #e02034;
+  filter: drop-shadow(0 0 10px rgba(224, 32, 52, 0.55));
+}
+
+[data-theme='arasaka'] .arasaka-gemini-backdrop[data-streaming='true'] .arasaka-backdrop-arcs {
+  opacity: 0.76;
+}
+
+[data-theme='arasaka'] .arasaka-gemini-backdrop[data-streaming='true'] .arasaka-backdrop-mon {
+  opacity: 0.48;
+}
+
+[data-theme='arasaka'] .arasaka-gemini-backdrop[data-happy='true'] {
+  color: #e8263a;
+  filter: drop-shadow(0 0 11px rgba(232, 38, 58, 0.62));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme='arasaka'] .app-shell:not([data-fx='off']) .arasaka-backdrop-arcs {
+    animation: arasaka-arcs-breathe 7.2s ease-in-out infinite;
+  }
+
+  [data-theme='arasaka'] .app-shell:not([data-fx='off']) .arasaka-backdrop-mon {
+    animation: arasaka-mon-breathe 7.2s ease-in-out -1.4s infinite;
+  }
+
+  [data-theme='arasaka'] .app-shell:not([data-fx='off']) .arasaka-gemini-backdrop[data-streaming='true'] .arasaka-backdrop-arcs {
+    animation: arasaka-arcs-breathe-live 4.6s ease-in-out infinite;
+  }
+
+  [data-theme='arasaka'] .app-shell:not([data-fx='off']) .arasaka-gemini-backdrop[data-streaming='true'] .arasaka-backdrop-mon {
+    animation: arasaka-mon-breathe-live 4.6s ease-in-out -1.1s infinite;
+  }
+}
+
+@keyframes arasaka-arcs-breathe {
+  0%, 100% {
+    opacity: 0.36;
+    transform: scale(0.978) rotate(-1deg);
+  }
+  50% {
+    opacity: 0.64;
+    transform: scale(1.024) rotate(1deg);
+  }
+}
+
+@keyframes arasaka-mon-breathe {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scale(0.986);
+  }
+  50% {
+    opacity: 0.44;
+    transform: scale(1.018);
+  }
+}
+
+@keyframes arasaka-arcs-breathe-live {
+  0%, 100% {
+    opacity: 0.56;
+    transform: scale(0.976) rotate(-1.6deg);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(1.032) rotate(1.6deg);
+  }
+}
+
+@keyframes arasaka-mon-breathe-live {
+  0%, 100% {
+    opacity: 0.34;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 0.60;
+    transform: scale(1.024);
+  }
 }
 
 [data-theme='arasaka'] .gemini-print {

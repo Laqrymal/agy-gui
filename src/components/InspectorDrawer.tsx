@@ -276,7 +276,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               advanceSignal={sculptureAdvanceSignal}
               onActiveSpecChange={setActiveSculpture}
             />
-            <GeminiPortrait isStreaming={isStreaming} />
+            <GeminiPortrait theme={theme} isStreaming={isStreaming} />
             {theme === 'arasaka' && (
               <div className="arasaka-hud-sec-label" style={{ marginTop: 2 }}>
                 <span>NEURAL AVATAR</span>
