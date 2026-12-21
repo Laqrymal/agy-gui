@@ -29,7 +29,7 @@ test('serialized patches preserve unrelated CLI and GUI fields; saved values mat
   await Promise.all([
     api.saveAgySettings({ verboseSteps: false, appearance: { fontSize: 15, textColor: '#80C0F0', textOpacity: 60 } }),
     api.saveAgySettings({ queuedMessages: 'next-invocation', allowList: ['command(pwd)'] }),
-    api.saveAgySettings({ appearance: { theme: 'cytus-os', interfaceOpacity: 65, backdropBlur: 40 } }),
+    api.saveAgySettings({ appearance: { theme: 'chalkboard-light', interfaceOpacity: 65, backdropBlur: 40 } }),
   ]);
   const cli = JSON.parse(await fs.readFile(cliFile, 'utf8'));
   assert.deepEqual(cli, {
@@ -38,14 +38,14 @@ test('serialized patches preserve unrelated CLI and GUI fields; saved values mat
   });
   const gui = JSON.parse(await fs.readFile(guiFile, 'utf8'));
   assert.deepEqual(gui, { existing: true, appearance: {
-    fontMode: 'tui-mono', fontSize: 15, theme: 'cytus-os', textColor: '#80c0f0', textOpacity: 60,
+    fontMode: 'tui-mono', fontSize: 15, theme: 'chalkboard-light', textColor: '#80c0f0', textOpacity: 60,
     interfaceOpacity: 65, backdropBlur: 40,
   } });
   const settings = await api.getAgySettings();
   assert.equal(settings.queuedMessages, 'next-invocation');
   assert.equal(settings.desktopSecurity.terminalSandbox, null);
   assert.deepEqual(settings.appearance, gui.appearance);
-  await api.saveAgySettings({ appearance: { textColor: 'red; opacity: 0', textOpacity: 101, interfaceOpacity: 0, backdropBlur: 101 } });
+  await api.saveAgySettings({ appearance: { theme: 'cytus-os', textColor: 'red; opacity: 0', textOpacity: 101, interfaceOpacity: 0, backdropBlur: 101 } });
   assert.deepEqual((await api.getAgySettings()).appearance, gui.appearance);
   await api.saveAgySettings({ appearance: { textColor: null, textOpacity: 100 } });
   assert.deepEqual((await api.getAgySettings()).appearance, { ...gui.appearance, textColor: null, textOpacity: 100 });

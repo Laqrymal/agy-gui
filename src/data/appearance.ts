@@ -1,6 +1,6 @@
 import type { AppearancePreferences, ConversationWidth, FontMode, ThemeId } from '../types/acp.js';
 
-export const THEMES: ThemeId[] = ['obsidian-amber', 'cytus-os', 'phosphor-slate', 'chalkboard-light'];
+export const THEMES: ThemeId[] = ['obsidian-amber', 'chalkboard-light'];
 const FONT_MODES: FontMode[] = ['tui-mono', 'hybrid-prose'];
 const WIDTHS: ConversationWidth[] = ['compact', 'standard', 'wide', 'full'];
 const EFFECTS: AppearancePreferences['fxLevel'][] = ['full', 'calm', 'off'];

@@ -108,7 +108,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       { id: 'open-diff', label: 'Open [03] Git Workbench (Diff, Stage, Commit, Log, Branches, Stash)', hint: 'Ctrl+R · /git', tag: 'GIT', run: onOpenDiff },
       { id: 'open-context', label: 'Open [03] Context Window Meter', hint: '/context', tag: 'PANE', run: onOpenContext },
       { id: 'open-usage', label: 'Show Account Quota Usage (agy usage)', hint: '/usage', tag: 'PANE', run: onOpenUsage },
-      { id: 'cycle-theme', label: 'Cycle Palette (AMBER / CYTUS-OS / P31-CRT / PAPER)', hint: '/theme', tag: 'UI', run: onCycleTheme },
+      { id: 'cycle-theme', label: 'Cycle Palette (AMBER / PAPER)', hint: '/theme', tag: 'UI', run: onCycleTheme },
       { id: 'toggle-crt', label: 'Toggle CRT Scanlines & Phosphor Matrix', hint: '/crt', tag: 'FX', run: onToggleCrt },
       { id: 'cycle-fx', label: 'Cycle Ambient Effects (FULL / CALM / OFF)', hint: '/fx', tag: 'FX', run: onCycleFx },
       { id: 'replay-boot', label: 'Replay CRT Boot Sequence', hint: '/boot', tag: 'FX', run: onReplayBoot },

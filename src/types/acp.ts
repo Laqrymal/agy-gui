@@ -1,6 +1,6 @@
 import type { ThinkingVerb } from '../data/thinkingVerbs.js';
 
-export type ThemeId = 'obsidian-amber' | 'cytus-os' | 'phosphor-slate' | 'chalkboard-light';
+export type ThemeId = 'obsidian-amber' | 'chalkboard-light';
 export type FontMode = 'tui-mono' | 'hybrid-prose';
 export type ConversationWidth = 'compact' | 'standard' | 'wide' | 'full';
 export type InspectorTab = 'scope' | 'swarm' | 'diff' | 'context' | 'usage' | 'shortcuts' | null;

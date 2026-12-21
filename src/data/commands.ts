@@ -160,7 +160,7 @@ export const TUI_LOCAL_COMMANDS: SlashCommandItem[] = [
   { name: 'security', description: 'Inspect sandbox, execution mode & file access policies', source: 'tui' },
   { name: 'fonts', description: 'Open Font & Appearance settings (text/code fonts, size)', source: 'tui' },
   { name: 'status', description: 'Show Antigravity backend version, tier, plugins & paths', source: 'tui' },
-  { name: 'theme', description: 'Switch or cycle palette (/theme amber|cytus-os|p31-crt|paper)', source: 'tui' },
+  { name: 'theme', description: 'Switch or cycle palette (/theme amber|paper)', source: 'tui' },
   { name: 'width', description: 'Set transcript width (/width 84ch|108ch|140ch|full)', source: 'tui' },
   { name: 'crt', description: 'Toggle CRT phosphor scanlines & terminal dot matrix', source: 'tui' },
   { name: 'fx', description: 'Set or cycle ambient effects (/fx full|calm|off)', source: 'tui' },

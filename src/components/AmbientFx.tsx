@@ -77,8 +77,6 @@ type BootPhase = 'power' | 'post' | 'done';
 
 const THEME_LABEL: Record<string, string> = {
   'obsidian-amber': 'obsidian amber',
-  'cytus-os': 'cytus-os',
-  'phosphor-slate': 'p31 phosphor',
   'chalkboard-light': 'paper teletype',
 };
 

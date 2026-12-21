@@ -1,0 +1,145 @@
+/* ==========================================================================
+   AGY // ARCHIVED THEMES (not imported at runtime)
+   Preserved token palettes for themes currently hidden from the app UI.
+   To restore a theme:
+     1. Move its [data-theme='...'] block back into src/styles/tokens.css
+     2. Re-add its ID to ThemeId (src/types/acp.ts) and THEMES (src/data/appearance.ts)
+     3. Re-add its UI label/aliases in SettingsModal.tsx, AmbientFx.tsx,
+        CommandPalette.tsx, commands.ts, and App.tsx
+   ========================================================================== */
+
+[data-theme='cytus-os'] {
+  --bg-void: #060910;
+  --bg-canvas: #060910;
+  --bg-panel: #0a0f1a;
+  --bg-elevated: #0f1624;
+  --bg-code: #080c15;
+  --bg-hover: #121b2b;
+  --bg-active: #182338;
+  --bg-user-turn: #0c121e;
+  --bg-overlay: rgba(4, 6, 11, 0.86);
+
+  --border-subtle: #1a2335;
+  --border-default: #283652;
+  --border-strong: #3f557d;
+
+  --theme-fg-primary: #eef4fc;
+  --theme-fg-secondary: #9fb2cc;
+  --theme-fg-muted: #7d93b3;
+  --theme-fg-dim: #697f9f;
+  --fg-inverse: #06080d;
+
+  --accent: #3fe8ff;
+  --accent-bright: #8cf3ff;
+  --accent-soft: rgba(63, 232, 255, 0.12);
+  --accent-border: rgba(63, 232, 255, 0.56);
+  --phosphor-glow: 0 0 2px rgba(63, 232, 255, 0.58), 0 0 4px rgba(63, 232, 255, 0.2);
+
+  --ansi-green: #4af2b8;
+  --ansi-green-soft: rgba(74, 242, 184, 0.12);
+  --ansi-cyan: #3fe8ff;
+  --ansi-cyan-soft: rgba(63, 232, 255, 0.12);
+  --ansi-blue: #4d88ff;
+  --ansi-orange: #ff944d;
+  --ansi-violet: #a78bfa;
+  --ansi-violet-soft: rgba(167, 139, 250, 0.13);
+  --ansi-yellow: #ffd166;
+  --ansi-yellow-soft: rgba(255, 209, 102, 0.12);
+  --ansi-red: #ff4d8d;
+  --ansi-red-soft: rgba(255, 77, 141, 0.13);
+
+  --diff-add-bg: rgba(74, 242, 184, 0.085);
+  --diff-add-gutter: rgba(74, 242, 184, 0.18);
+  --diff-add-fg: #85f7cf;
+  --diff-del-bg: rgba(255, 77, 141, 0.095);
+  --diff-del-gutter: rgba(255, 77, 141, 0.2);
+  --diff-del-fg: #ff9bbd;
+  --diff-hunk-bg: rgba(77, 136, 255, 0.11);
+  --diff-hunk-fg: #8bb4ff;
+
+  --scanline-opacity: 0.038;
+  --grid-dot: rgba(63, 232, 255, 0.04);
+  --vignette-edge: rgba(2, 4, 9, 0.44);
+
+  --mode-default: #4af2b8;
+  --mode-accept-edits: #ff4d8d;
+  --mode-auto: #3fe8ff;
+  --mode-plan: #ffd166;
+
+  --syn-keyword: #ff4d8d;
+  --syn-string: #4af2b8;
+  --syn-number: #c4b5fd;
+  --syn-comment: #506380;
+  --syn-function: #3fe8ff;
+  --syn-type: #ffd166;
+  --syn-operator: #c4d5eb;
+  --syn-attr: #8ceeff;
+}
+
+[data-theme='phosphor-slate'] {
+  --bg-void: #050a0d;
+  --bg-canvas: #050a0d;
+  --bg-panel: #081015;
+  --bg-elevated: #0b161d;
+  --bg-code: #060d11;
+  --bg-hover: #0e1d26;
+  --bg-active: #132631;
+  --bg-user-turn: #0a141a;
+  --bg-overlay: rgba(3, 7, 10, 0.86);
+
+  --border-subtle: #142733;
+  --border-default: #203d4f;
+  --border-strong: #32607a;
+
+  --theme-fg-primary: #d9f3f0;
+  --theme-fg-secondary: #8ab4bd;
+  --theme-fg-muted: #6d9aa8;
+  --theme-fg-dim: #5c8795;
+  --fg-inverse: #04090c;
+
+  --accent: #3ef2b6;
+  --accent-bright: #7affd2;
+  --accent-soft: rgba(62, 242, 182, 0.14);
+  --accent-border: rgba(62, 242, 182, 0.6);
+  --phosphor-glow: 0 0 2px rgba(62, 242, 182, 0.58), 0 0 4px rgba(62, 242, 182, 0.2);
+
+  --ansi-green: #3ef2b6;
+  --ansi-green-soft: rgba(62, 242, 182, 0.12);
+  --ansi-cyan: #38e2ff;
+  --ansi-cyan-soft: rgba(56, 226, 255, 0.12);
+  --ansi-blue: #5294ff;
+  --ansi-orange: #fb923c;
+  --ansi-violet: #a78bfa;
+  --ansi-violet-soft: rgba(167, 139, 250, 0.13);
+  --ansi-yellow: #fde047;
+  --ansi-yellow-soft: rgba(253, 224, 71, 0.12);
+  --ansi-red: #fb7185;
+  --ansi-red-soft: rgba(251, 113, 133, 0.14);
+
+  --diff-add-bg: rgba(62, 242, 182, 0.09);
+  --diff-add-gutter: rgba(62, 242, 182, 0.2);
+  --diff-add-fg: #7affd2;
+  --diff-del-bg: rgba(251, 113, 133, 0.1);
+  --diff-del-gutter: rgba(251, 113, 133, 0.22);
+  --diff-del-fg: #fda4af;
+  --diff-hunk-bg: rgba(82, 148, 255, 0.11);
+  --diff-hunk-fg: #8ec0ff;
+
+  --scanline-opacity: 0.05;
+  --grid-dot: rgba(62, 242, 182, 0.045);
+  --vignette-edge: rgba(0, 6, 8, 0.45);
+
+  --mode-default: #3ef2b6;
+  --mode-accept-edits: #a78bfa;
+  --mode-auto: #38e2ff;
+  --mode-plan: #fde047;
+
+  --syn-keyword: #38e2ff;
+  --syn-string: #3ef2b6;
+  --syn-number: #c4b5fd;
+  --syn-comment: #476c78;
+  --syn-function: #7dd3fc;
+  --syn-type: #fde047;
+  --syn-operator: #a6d1d8;
+  --syn-attr: #7affd2;
+}

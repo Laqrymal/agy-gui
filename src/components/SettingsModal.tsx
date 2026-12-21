@@ -49,8 +49,6 @@ const DEFAULT_SETTINGS: AgySettingsData = {
 
 const THEME_OPTIONS: Array<{ id: ThemeId; label: string }> = [
   { id: 'obsidian-amber', label: 'amber' },
-  { id: 'cytus-os', label: 'cytus-os' },
-  { id: 'phosphor-slate', label: 'p31-crt' },
   { id: 'chalkboard-light', label: 'paper' },
 ];
 
