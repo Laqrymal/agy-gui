@@ -404,6 +404,41 @@
   color: #f0f0f0;
 }
 
+/* ARASAKA RUN & ASK badges — matte black / silver / crimson (readable on both black and active crimson slash) */
+[data-theme='arasaka'] .session-running-label {
+  color: #e8e8e8;
+  border-color: rgba(232, 232, 232, 0.28);
+  background: rgba(5, 5, 5, 0.55);
+}
+
+[data-theme='arasaka'] .session-item[data-active='true'] .session-running-label {
+  color: #f5f5f5;
+  border-color: rgba(255, 255, 255, 0.34);
+  background: rgba(5, 5, 5, 0.52);
+}
+
+[data-theme='arasaka'] .session-running-light {
+  background: #dc1e32;
+  box-shadow: 0 0 5px rgba(220, 30, 50, 0.8);
+}
+
+[data-theme='arasaka'] .session-item[data-active='true'] .session-running-light {
+  background: #ff384c;
+  box-shadow: 0 0 6px rgba(255, 56, 76, 0.9);
+}
+
+[data-theme='arasaka'] .session-approval-label {
+  color: #ff4757;
+  border-color: rgba(255, 56, 76, 0.65);
+  background: rgba(8, 3, 4, 0.74);
+}
+
+[data-theme='arasaka'] .session-approval-light,
+[data-theme='arasaka'] .ws-approval-light {
+  background: #ff384c;
+  box-shadow: 0 0 6px rgba(255, 56, 76, 0.85);
+}
+
 [data-theme='arasaka'] .sidebar-foot {
   border-top: 1px solid #141414;
   background: #050505;
