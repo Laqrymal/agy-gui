@@ -330,7 +330,12 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 </span>
                 <span
                   style={{
-                    color: isCompacted ? 'var(--ansi-green)' : 'var(--ansi-cyan)',
+                    color:
+                      theme === 'arasaka'
+                        ? 'var(--accent-bright)'
+                        : isCompacted
+                          ? 'var(--ansi-green)'
+                          : 'var(--ansi-cyan)',
                     fontWeight: 700,
                   }}
                 >
@@ -349,7 +354,14 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               ) : (
                 <div
                   className="context-meter-bar"
-                  style={{ color: isCompacted ? 'var(--ansi-green)' : 'var(--ansi-cyan)' }}
+                  style={{
+                    color:
+                      theme === 'arasaka'
+                        ? 'var(--accent-bright)'
+                        : isCompacted
+                          ? 'var(--ansi-green)'
+                          : 'var(--ansi-cyan)',
+                  }}
                 >
                   [{isCompacted ? '························' : renderAsciiBar(usagePct, 24)}]
                 </div>
@@ -486,11 +498,17 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                   {group.buckets.map((bucket) => {
                     const pct = Math.max(0, Math.min(100, bucket.remaining_fraction * 100));
                     const barColor =
-                      pct <= 15
-                        ? 'var(--ansi-red)'
-                        : pct <= 40
-                          ? 'var(--ansi-yellow)'
-                          : 'var(--ansi-green)';
+                      theme === 'arasaka'
+                        ? pct <= 15
+                          ? 'var(--effort-3)'
+                          : pct <= 40
+                            ? 'var(--effort-2)'
+                            : 'var(--accent-bright)'
+                        : pct <= 15
+                          ? 'var(--ansi-red)'
+                          : pct <= 40
+                            ? 'var(--ansi-yellow)'
+                            : 'var(--ansi-green)';
                     const resetDate = new Date(bucket.reset_time);
                     const hasReset =
                       !Number.isNaN(resetDate.getTime()) && resetDate.getFullYear() > 1971;
