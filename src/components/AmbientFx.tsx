@@ -78,6 +78,7 @@ type BootPhase = 'power' | 'post' | 'done';
 const THEME_LABEL: Record<string, string> = {
   'obsidian-amber': 'obsidian amber',
   'chalkboard-light': 'paper teletype',
+  arasaka: 'arasaka monolith',
 };
 
 const BAR_CELLS = 30;

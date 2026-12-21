@@ -47,6 +47,9 @@ test('serialized patches preserve unrelated CLI and GUI fields; saved values mat
   assert.deepEqual(settings.appearance, gui.appearance);
   await api.saveAgySettings({ appearance: { theme: 'cytus-os', textColor: 'red; opacity: 0', textOpacity: 101, interfaceOpacity: 0, backdropBlur: 101 } });
   assert.deepEqual((await api.getAgySettings()).appearance, gui.appearance);
+  await api.saveAgySettings({ appearance: { theme: 'arasaka' } });
+  assert.equal((await api.getAgySettings()).appearance?.theme, 'arasaka');
+  await api.saveAgySettings({ appearance: { theme: 'chalkboard-light' } });
   await api.saveAgySettings({ appearance: { textColor: null, textOpacity: 100 } });
   assert.deepEqual((await api.getAgySettings()).appearance, { ...gui.appearance, textColor: null, textOpacity: 100 });
   assert.equal((await fs.stat(cliFile)).mode & 0o777, 0o600);

@@ -50,6 +50,7 @@ const DEFAULT_SETTINGS: AgySettingsData = {
 const THEME_OPTIONS: Array<{ id: ThemeId; label: string }> = [
   { id: 'obsidian-amber', label: 'amber' },
   { id: 'chalkboard-light', label: 'paper' },
+  { id: 'arasaka', label: 'arasaka' },
 ];
 
 const WIDTH_OPTIONS: Array<{ id: ConversationWidth; label: string }> = [

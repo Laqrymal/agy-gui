@@ -6,6 +6,7 @@ import type {
   QuotaUsageResponse,
   SwarmMemberInfo,
   SwarmSnapshot,
+  ThemeId,
   TranscriptEntry,
   UsageInfo,
 } from '../types/acp';
@@ -18,6 +19,7 @@ import { TelemetryRail } from './TelemetryRail';
 import { BrailleSpinner, renderAsciiBar } from './TerminalWidgets';
 
 interface InspectorDrawerProps {
+  theme?: ThemeId;
   activeTab: InspectorTab;
   motionPhase?: SidebarMotionPhase;
   motionEpoch?: number;
@@ -75,6 +77,7 @@ const SHORTCUTS = [
 ];
 
 export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
+  theme = 'obsidian-amber',
   activeTab,
   motionPhase,
   motionEpoch = 0,
@@ -259,18 +262,33 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
       >
         {displayTab === 'scope' && (
           <>
+            {theme === 'arasaka' && (
+              <div className="arasaka-hud-sec-label">
+                <span>WAVEFORM</span>
+                <b>{isStreaming ? 'ACTIVE' : 'FIELD 01'}</b>
+              </div>
+            )}
             <PhysicsSculpture
               isStreaming={isStreaming}
               advanceSignal={sculptureAdvanceSignal}
             />
             <GeminiPortrait isStreaming={isStreaming} />
+            {theme === 'arasaka' && (
+              <div className="arasaka-hud-sec-label" style={{ marginTop: 2 }}>
+                <span>NEURAL AVATAR</span>
+                <b>{isStreaming ? 'SYNC · LIVE' : 'SYNC · IDLE'}</b>
+              </div>
+            )}
             <TelemetryRail
+              theme={theme}
               isStreaming={isStreaming}
               usage={usage}
               quotaData={quotaData}
               quotaRefreshing={quotaRefreshing}
               tokenRate={tokenRate}
               onJumpTab={(t) => onSelectTab(t)}
+              onRunCompact={onRunCompact}
+              onRefreshQuota={handleManualQuotaRefresh}
             />
           </>
         )}

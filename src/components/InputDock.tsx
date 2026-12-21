@@ -11,6 +11,7 @@ import type {
   QuoteItem,
   SlashCommandItem,
   SwarmSnapshot,
+  ThemeId,
   UsageInfo,
   WorkspaceFileEntry,
 } from '../types/acp';
@@ -29,6 +30,7 @@ import { ActivityWaveform, DecodeText } from './TerminalWidgets';
 import { clampValue, PANEL_LIMITS } from '../hooks/usePanelLayout';
 
 interface InputDockProps {
+  theme?: ThemeId;
   value: string;
   onChange: (val: string) => void;
   attachments: AttachmentItem[];
@@ -99,6 +101,7 @@ const MODE_LABELS: Record<string, string> = {
 };
 
 export const InputDock: React.FC<InputDockProps> = ({
+  theme = 'obsidian-amber',
   value,
   onChange,
   attachments,
@@ -860,7 +863,7 @@ export const InputDock: React.FC<InputDockProps> = ({
         <span className="dock-prompt-caret" aria-hidden="true">
           {sendPulseKey > 0 && <span key={`ring-${sendPulseKey}`} className="cytus-ring" />}
           <span key={`glyph-${sendPulseKey}`} className="dock-caret-glyph" data-kick={sendPulseKey > 0}>
-            ❯
+            {theme === 'arasaka' ? '//' : '❯'}
           </span>
         </span>
 
@@ -947,7 +950,9 @@ export const InputDock: React.FC<InputDockProps> = ({
                     ? queuedPolicy === 'send-immediately'
                       ? '  Steer turn… (Enter send · ⌥M queue · Esc stop)'
                       : '  Queue follow-up… (Enter queue · ⌥M steer · Esc stop)'
-                    : '  Message Antigravity… (/ commands · @ file · drop image)'
+                    : theme === 'arasaka'
+                      ? 'Enter directive… (/ skills · @ files · drop image)'
+                      : '  Message Antigravity… (/ commands · @ file · drop image)'
               }
               onChange={(e) => {
                 if (historyCursor !== -1) {
@@ -1065,7 +1070,7 @@ export const InputDock: React.FC<InputDockProps> = ({
                 disabled={blockedSubmitStatus}
                 title="Send (Enter)"
               >
-                [↵]
+                {theme === 'arasaka' ? '↵ SEND' : '[↵]'}
               </button>
             )
           )}

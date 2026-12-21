@@ -6,6 +6,7 @@ import {
   PaneLock,
   type FxLevel,
 } from './components/AmbientFx';
+import { ArasakaSpine } from './components/ArasakaSpine';
 import { CommandPalette } from './components/CommandPalette';
 import { DropOverlay } from './components/DropOverlay';
 import { adjacentChatImage } from './components/ChatImage';
@@ -845,6 +846,10 @@ export const App: React.FC = () => {
               paper: 'chalkboard-light',
               light: 'chalkboard-light',
               'chalkboard-light': 'chalkboard-light',
+              arasaka: 'arasaka',
+              red: 'arasaka',
+              black: 'arasaka',
+              monolith: 'arasaka',
             };
             const picked = map[argLower];
             if (picked) {
@@ -1288,6 +1293,7 @@ export const App: React.FC = () => {
       ) : (
         <>
           <TopBar
+        theme={theme}
         acpReady={acp.acpReady}
         isStreaming={acp.isStreaming}
         cwd={acp.cwd}
@@ -1303,7 +1309,18 @@ export const App: React.FC = () => {
       />
 
       <div className="app-body">
+        {theme === 'arasaka' && (
+          <ArasakaSpine
+            shortcutsActive={inspectorTab === 'shortcuts'}
+            onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+            onToggleShortcuts={() =>
+              setInspectorTab((curr) => (curr === 'shortcuts' ? 'scope' : 'shortcuts'))
+            }
+            onOpenSettings={() => openSettingsTo('general')}
+          />
+        )}
         <Sidebar
+          theme={theme}
           runningSessions={acp.runningSessions}
           awaitingApprovalSessions={acp.awaitingApprovalSessions}
           unreadSessions={acp.unreadSessions}
@@ -1368,6 +1385,43 @@ export const App: React.FC = () => {
             />
           )}
           <PaneLock />
+          {theme === 'arasaka' && acp.entries.length > 0 && (
+            <header className="arasaka-horizon" aria-label="Active session header">
+              <div className="arasaka-horizon-hero">
+                <span className="arasaka-horizon-kicker">
+                  DIRECTIVE STREAM ·{' '}
+                  {acp.isStandaloneSession
+                    ? 'STANDALONE ISOLATED'
+                    : acp.cwd.replace(/^\/Users\/[^/]+/, '~').toUpperCase()}
+                </span>
+                <span className="arasaka-horizon-title">
+                  {acp.sessionTitle || 'Active Directive'}
+                </span>
+              </div>
+              {gitPrefs.enabled && (
+                <div className="arasaka-horizon-actions">
+                  <button
+                    type="button"
+                    className="arasaka-git-btn"
+                    data-active={inspectorTab === 'diff'}
+                    onClick={() => setInspectorTab((curr) => (curr === 'diff' ? 'scope' : 'diff'))}
+                    title="Open Git Workbench (Ctrl+R)"
+                  >
+                    <span>GIT</span>
+                    {gitBadge?.isGitRepo && gitBadge.branch ? (
+                      <em>
+                        {gitBadge.branch}
+                        {gitBadge.dirtyCount > 0 ? ` +${gitBadge.dirtyCount}` : ''}
+                      </em>
+                    ) : (
+                      <em>DIFF</em>
+                    )}
+                  </button>
+                  <span className="arasaka-horizon-hint">^R DIFF</span>
+                </div>
+              )}
+            </header>
+          )}
           <Transcript
             sessionId={acp.sessionId}
             loadingSession={acp.pendingSession && (!acp.pendingSession.isStartup || Boolean(acp.sessionId)) ? acp.pendingSession : null}
@@ -1412,6 +1466,7 @@ export const App: React.FC = () => {
             />
           )}
           <InputDock
+            theme={theme}
             value={inputValue}
             onChange={setInputValue}
             attachments={attachments}
@@ -1479,6 +1534,7 @@ export const App: React.FC = () => {
         )}
 
         <InspectorDrawer
+          theme={theme}
           activeTab={inspectorTab}
           motionPhase={rightRailMotion.phase}
           motionEpoch={rightRailMotion.motionEpoch}

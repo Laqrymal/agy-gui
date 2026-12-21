@@ -1,6 +1,8 @@
 import React from 'react';
+import type { ThemeId } from '../types/acp';
 
 interface TopBarProps {
+  theme?: ThemeId;
   acpReady: boolean;
   isStreaming: boolean;
   cwd: string;
@@ -50,6 +52,7 @@ function SidebarFoldButton({ side, expanded, motionEpoch = 0, onToggle }: {
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
+  theme = 'obsidian-amber',
   acpReady,
   isStreaming,
   cwd,
@@ -81,6 +84,12 @@ export const TopBar: React.FC<TopBarProps> = ({
           onToggle={onToggleSidebar}
         />
 
+        {theme === 'arasaka' && (
+          <span className="arasaka-topbar-kicker" aria-hidden="true">
+            <em>ARASAKA</em> // NEURAL DECK
+          </span>
+        )}
+
         <button
           type="button"
           className="topbar-cwd"
@@ -103,7 +112,17 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="tty-status-dot"
             data-state={isStreaming ? 'streaming' : acpReady ? 'ready' : 'offline'}
           />
-          {isStreaming ? 'busy' : acpReady ? 'agy' : 'offline'}
+          {theme === 'arasaka'
+            ? isStreaming
+              ? 'STREAMING'
+              : acpReady
+                ? 'LINK ACTIVE'
+                : 'OFFLINE'
+            : isStreaming
+              ? 'busy'
+              : acpReady
+                ? 'agy'
+                : 'offline'}
         </span>
 
         <button

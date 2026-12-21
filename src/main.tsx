@@ -5,6 +5,7 @@ import './styles/tokens.css';
 import './styles/animations.css';
 import './styles/tui.css';
 import './styles/fx.css';
+import './styles/arasaka.css';
 import { App } from './App';
 
 class ErrorBoundary extends React.Component<React.PropsWithChildren, { failed: boolean }> {

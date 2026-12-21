@@ -1,0 +1,67 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { openRenderer } = require('./renderer-fixture.cjs');
+
+test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input underline, and zero leakage into obsidian-amber', async (t) => {
+  const page = await openRenderer(t, { viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  await page.waitForFunction(() => window.messages.some((m) => m.type === 'session_new'));
+  const emit = (packet) => page.evaluate((event) => window.emit(event), packet);
+  const update = (body) => emit({ type: 'session_update', params: { sessionId: 'A', update: body } });
+  const input = page.getByRole('textbox', { name: 'Prompt input' });
+
+  // Default theme must NOT render Arasaka-only structural elements
+  assert.equal(await page.locator('.arasaka-spine').count(), 0);
+  assert.equal(await page.locator('.arasaka-horizon').count(), 0);
+
+  // Switch via /theme arasaka
+  await input.fill('/theme arasaka');
+  await input.press('Enter');
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'arasaka');
+
+  // Verify spine, brand wordmark, Katana `//` prompt glyph, and pure neutral black bg
+  assert.equal(await page.locator('.arasaka-spine').count(), 1);
+  assert.equal(await page.locator('.arasaka-wordmark').count(), 1);
+  assert.equal((await page.locator('.dock-caret-glyph').innerText()).trim(), '//');
+
+  const colors = await page.evaluate(() => {
+    const shellBg = getComputedStyle(document.querySelector('.app-shell')).backgroundColor;
+    const dockBg = getComputedStyle(document.querySelector('.tui-dock-wrapper')).backgroundColor;
+    return { shellBg, dockBg };
+  });
+  assert.equal(colors.shellBg, 'rgb(5, 5, 5)', 'ARASAKA canvas must be pure neutral matte black');
+
+  // Send a directive and verify horizon header + borderless math + razor gauges
+  await input.fill('Verify Arasaka telemetry dispersion.');
+  await input.press('Enter');
+  const req = await (await page.waitForFunction(() => window.messages.find((m) => m.type === 'prompt'))).jsonValue();
+  await emit({ type: 'turn_started', sessionId: 'A', reqId: req.reqId });
+  await update({ sessionUpdate: 'usage_update', used: 248_400, size: 1_048_576 });
+  await update({
+    sessionUpdate: 'agent_message_chunk',
+    content: {
+      type: 'text',
+      text: '### Telemetry Check\n\n$$\\omega(q) = \\sqrt{\\frac{\\kappa}{\\rho} q^4 + \\gamma q^2}$$\n',
+    },
+  });
+  await emit({ type: 'turn_finished', sessionId: 'A', reqId: req.reqId, result: { stopReason: 'end_turn' } });
+  await page.waitForSelector('.arasaka-horizon');
+  await page.waitForSelector('.arasaka-gauge-btn[data-meter="ctx"]');
+
+  assert.equal(await page.locator('.arasaka-horizon').count(), 1);
+  assert.ok((await page.locator('.arasaka-gauge-btn[data-meter="ctx"]').innerText()).includes('23.7%'));
+
+  // Clicking ? on the spine opens shortcuts directly inside the right inspector
+  await page.locator('.arasaka-spine-util-btn[aria-label="Toggle keyboard shortcuts"]').click();
+  await page.waitForFunction(() => document.querySelector('#inspector-sidebar')?.getAttribute('data-tab') === 'shortcuts');
+  // Clicking again returns to scope
+  await page.locator('.arasaka-spine-util-btn[aria-label="Toggle keyboard shortcuts"]').click();
+  await page.waitForFunction(() => document.querySelector('#inspector-sidebar')?.getAttribute('data-tab') === 'scope');
+
+  // Switching back to obsidian-amber cleanly removes every Arasaka structural element
+  await input.fill('/theme amber');
+  await input.press('Enter');
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'obsidian-amber');
+  assert.equal(await page.locator('.arasaka-spine').count(), 0);
+  assert.equal(await page.locator('.arasaka-horizon').count(), 0);
+  assert.equal((await page.locator('.dock-caret-glyph').innerText()).trim(), '❯');
+});

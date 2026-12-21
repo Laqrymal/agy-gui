@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import type { TokenRateMetrics } from '../hooks/useTokenRate';
-import type { InspectorTab, QuotaUsageResponse, UsageInfo } from '../types/acp';
+import type { InspectorTab, QuotaUsageResponse, ThemeId, UsageInfo } from '../types/acp';
 import { renderAsciiBar } from './TerminalWidgets';
 
 const BRAILLE_BIT: number[][] = [
@@ -54,12 +54,15 @@ function formatCompactTokens(n: number): string {
 }
 
 interface TelemetryRailProps {
+  theme?: ThemeId;
   isStreaming: boolean;
   usage: UsageInfo;
   quotaData: QuotaUsageResponse | null;
   quotaRefreshing?: boolean;
   tokenRate: TokenRateMetrics;
   onJumpTab: (tab: Exclude<InspectorTab, null>) => void;
+  onRunCompact?: () => void;
+  onRefreshQuota?: () => void;
 }
 
 function quotaBarColor(pct: number): string {
@@ -87,12 +90,15 @@ function buildQuotaTitle(label: string, pct: number | null, resetTime?: string, 
 }
 
 export const TelemetryRail: React.FC<TelemetryRailProps> = ({
+  theme = 'obsidian-amber',
   isStreaming,
   usage,
   quotaData,
   quotaRefreshing = false,
   tokenRate,
   onJumpTab,
+  onRunCompact,
+  onRefreshQuota,
 }) => {
   const graphLines = useMemo(
     () => renderBrailleSparkline(tokenRate.samples),
@@ -120,6 +126,136 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
 
   const isGenerating = tokenRate.phase === 'think' || tokenRate.phase === 'output';
   const rateText = tokenRate.currentTps.toFixed(1);
+
+  if (theme === 'arasaka') {
+    return (
+      <div className="telemetry-minimal tabular">
+        <div className="telemetry-section">
+          <button
+            type="button"
+            className="arasaka-gauge-btn"
+            data-meter="ctx"
+            data-compacting={isCompacting ? 'true' : undefined}
+            data-compacted={isCompacted ? 'true' : undefined}
+            title={ctxTitle}
+            onClick={() => onJumpTab('context')}
+          >
+            <span className="arasaka-gauge-top">
+              <span className="arasaka-gauge-k">CONTEXT</span>
+              <span
+                className="arasaka-gauge-v"
+                data-tone={isCompacted ? 'green' : ctxPct >= 75 ? 'red' : undefined}
+              >
+                {isCompacting ? 'CMP…' : isCompacted ? 'READY' : `${ctxPct.toFixed(1)}%`}
+              </span>
+            </span>
+            <span className="arasaka-gauge-track" aria-hidden="true">
+              <span
+                className="arasaka-gauge-fill"
+                data-tone={isCompacted ? 'green' : ctxPct >= 75 ? 'red' : undefined}
+                style={{ width: `${isCompacting ? 100 : isCompacted ? 8 : Math.max(2, ctxPct)}%` }}
+              />
+            </span>
+          </button>
+
+          {(pct5h !== null || showQuotaPlaceholders) && (
+            <button
+              type="button"
+              className="arasaka-gauge-btn"
+              data-quota-bucket="5h"
+              data-refreshing={quotaRefreshing ? 'true' : undefined}
+              data-loading={pct5h === null ? 'true' : undefined}
+              title={buildQuotaTitle('5h limit', pct5h, bucket5h?.reset_time, quotaData?.fetchedAt)}
+              onClick={() => onJumpTab('usage')}
+            >
+              <span className="arasaka-gauge-top">
+                <span className="arasaka-gauge-k">5H QUOTA</span>
+                <span className="arasaka-gauge-v" data-tone="red">
+                  {pct5h !== null ? `${pct5h.toFixed(0)}%` : '--%'}
+                </span>
+              </span>
+              <span className="arasaka-gauge-track" aria-hidden="true">
+                <span
+                  className="arasaka-gauge-fill"
+                  data-tone="red"
+                  style={{ width: `${pct5h ?? 0}%` }}
+                />
+              </span>
+            </button>
+          )}
+
+          {(pctWk !== null || showQuotaPlaceholders) && (
+            <button
+              type="button"
+              className="arasaka-gauge-btn"
+              data-quota-bucket="weekly"
+              data-refreshing={quotaRefreshing ? 'true' : undefined}
+              data-loading={pctWk === null ? 'true' : undefined}
+              title={buildQuotaTitle('Weekly limit', pctWk, bucketWk?.reset_time, quotaData?.fetchedAt)}
+              onClick={() => onJumpTab('usage')}
+            >
+              <span className="arasaka-gauge-top">
+                <span className="arasaka-gauge-k">WEEKLY</span>
+                <span className="arasaka-gauge-v">
+                  {pctWk !== null ? `${pctWk.toFixed(0)}%` : '--%'}
+                </span>
+              </span>
+              <span className="arasaka-gauge-track" aria-hidden="true">
+                <span
+                  className="arasaka-gauge-fill"
+                  style={{ width: `${pctWk ?? 0}%` }}
+                />
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div
+          className="tps-monitor"
+          data-phase={tokenRate.phase}
+          aria-label={`Token throughput ${rateText} tokens per second`}
+        >
+          <div className="tps-monitor-head">
+            <span className="tps-phase-tag">
+              <span className="tps-led" data-phase={tokenRate.phase} />
+              <span>THROUGHPUT</span>
+            </span>
+            <span className="tps-readout" data-active={isGenerating}>
+              <span className="tps-readout-val">{rateText}</span>
+              <span className="tps-readout-unit">T/S</span>
+            </span>
+          </div>
+
+          <pre
+            className="btop-graph-open"
+            data-active={isStreaming && isGenerating}
+            aria-hidden="true"
+          >
+            {graphLines.join('\n')}
+          </pre>
+        </div>
+
+        <div className="arasaka-right-foot">
+          <button
+            type="button"
+            className="arasaka-right-foot-btn"
+            onClick={() => (onRunCompact ? onRunCompact() : onJumpTab('context'))}
+            title="Compact conversation context (/compact)"
+          >
+            COMPACT <em>/CTX</em>
+          </button>
+          <button
+            type="button"
+            className="arasaka-right-foot-btn"
+            onClick={() => (onRefreshQuota ? onRefreshQuota() : onJumpTab('usage'))}
+            title="Refresh account quota"
+          >
+            QUOTA ↻
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="telemetry-minimal tabular">

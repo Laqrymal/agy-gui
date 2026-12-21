@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePresence } from '../hooks/usePresence';
 import type { SidebarMotionPhase } from '../hooks/useSidebarMotion';
-import type { SessionSummary } from '../types/acp';
+import type { SessionSummary, ThemeId } from '../types/acp';
 import {
   applySessionOrder,
   isStandaloneWorkspacePath,
@@ -106,6 +106,7 @@ interface DropTarget {
 }
 
 interface SidebarProps {
+  theme?: ThemeId;
   collapsed: boolean;
   motionPhase?: SidebarMotionPhase;
   motionEpoch?: number;
@@ -162,6 +163,7 @@ function shortHome(fullPath: string): string {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
+  theme = 'obsidian-amber',
   collapsed,
   motionPhase,
   motionEpoch = 0,
@@ -883,15 +885,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <div className="sidebar-stage" ref={sidebarStageRef}>
         <div className="sidebar-top">
+          {theme === 'arasaka' && (
+            <div className="arasaka-sidebar-brand">
+              <span className="arasaka-wordmark">
+                ARA<em>SAKA</em>
+              </span>
+              <button
+                type="button"
+                className="sidebar-new-link"
+                onClick={() => onNewStandaloneSession()}
+                title="New standalone chat in an isolated hidden folder"
+              >
+                + NEW
+              </button>
+            </div>
+          )}
           <div className="sidebar-action-row">
-            <button
-              type="button"
-              className="sidebar-new-link"
-              onClick={() => onNewStandaloneSession()}
-              title="New standalone chat in an isolated hidden folder"
-            >
-              <span>+ new chat</span>
-            </button>
+            {theme !== 'arasaka' && (
+              <button
+                type="button"
+                className="sidebar-new-link"
+                onClick={() => onNewStandaloneSession()}
+                title="New standalone chat in an isolated hidden folder"
+              >
+                <span>+ new chat</span>
+              </button>
+            )}
 
             <button
               type="button"

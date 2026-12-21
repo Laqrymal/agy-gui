@@ -1,0 +1,1135 @@
+/* ==========================================================================
+   ARASAKA // MONOLITH VOID THEME
+   Strictly scoped under [data-theme='arasaka'] so obsidian-amber &
+   chalkboard-light remain completely unaffected.
+   Pure neutral matte black (R === G === B) + deep dark Arasaka red.
+   Open spatial architecture: slim 38px fading crimson brand spine,
+   borderless session index with diagonal active slash, open transcript
+   horizon, Katana-underline input dock, and borderless right HUD.
+   ========================================================================== */
+
+[data-theme='arasaka'] .app-shell {
+  background: #050505;
+}
+
+/* Subtle diagonal obsidian-crimson ambient shear across the open void */
+[data-theme='arasaka'] .app-body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    126deg,
+    rgba(143, 12, 25, 0.08) 0%,
+    transparent 24%,
+    transparent 76%,
+    rgba(143, 12, 25, 0.045) 100%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Top Strip — Quiet matte bar with Arasaka node kicker
+   -------------------------------------------------------------------------- */
+[data-theme='arasaka'] .tui-topbar {
+  height: 30px;
+  background: #070707;
+  border-bottom: 1px solid #161616;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+[data-theme='arasaka'] .arasaka-topbar-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #626262;
+  white-space: nowrap;
+}
+
+[data-theme='arasaka'] .arasaka-topbar-kicker em {
+  font-style: normal;
+  color: #b81827;
+}
+
+[data-theme='arasaka'] .topbar-cwd {
+  color: #6c6c6c;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+}
+
+[data-theme='arasaka'] .topbar-cwd:hover {
+  color: #d8d8d8;
+}
+
+[data-theme='arasaka'] .topbar-cwd-prefix {
+  color: #8f0c19;
+}
+
+[data-theme='arasaka'] .tui-topbar .quiet-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  color: #c41b2b;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 0 4px;
+}
+
+[data-theme='arasaka'] .tui-topbar .tty-status-dot[data-state='ready'] {
+  background: #c41b2b;
+  box-shadow: 0 0 6px rgba(196, 27, 43, 0.8);
+}
+
+[data-theme='arasaka'] .tui-topbar .tty-status-dot[data-state='streaming'] {
+  background: #f0f0f0;
+  box-shadow: 0 0 8px rgba(196, 27, 43, 0.9);
+}
+
+[data-theme='arasaka'] .tui-topbar .sidebar-fold-btn {
+  color: #626262;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+}
+
+[data-theme='arasaka'] .tui-topbar .sidebar-fold-btn:hover {
+  color: #efefef;
+  background: rgba(158, 14, 28, 0.12);
+}
+
+/* --------------------------------------------------------------------------
+   1. Slim 38px Vertical Brand Spine (Fading Dark-Red Decoration)
+   -------------------------------------------------------------------------- */
+.arasaka-spine {
+  position: relative;
+  z-index: 4;
+  width: 38px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 15px 0 12px;
+  background: linear-gradient(
+    180deg,
+    rgba(143, 12, 25, 0.42) 0%,
+    rgba(128, 10, 22, 0.26) 14%,
+    rgba(92, 8, 16, 0.11) 34%,
+    rgba(36, 4, 7, 0.04) 56%,
+    #060606 76%,
+    #060606 100%
+  );
+  border-right: 1px solid #181818;
+  user-select: none;
+  overflow: hidden;
+}
+
+.arasaka-spine::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 62%;
+  background: linear-gradient(
+    180deg,
+    #c41b2b 0%,
+    #960d1a 28%,
+    rgba(150, 13, 26, 0.35) 62%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.arasaka-spine-crest-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #d42636;
+  filter: drop-shadow(0 0 6px rgba(158, 14, 28, 0.55));
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.arasaka-spine-crest-btn:hover {
+  color: #f0f0f0;
+  transform: scale(1.06);
+}
+
+.arasaka-spine-crest {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.arasaka-spine-fade {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 14px;
+  gap: 9px;
+  pointer-events: none;
+}
+
+.arasaka-spine-bar {
+  width: 14px;
+  height: 2px;
+  transform: skewY(-22deg);
+}
+
+.arasaka-spine-bar.b1 { background: rgba(196, 27, 43, 0.92); height: 3px; }
+.arasaka-spine-bar.b2 { background: rgba(176, 18, 32, 0.72); }
+.arasaka-spine-bar.b3 { background: rgba(150, 13, 26, 0.50); }
+.arasaka-spine-bar.b4 { background: rgba(130, 11, 22, 0.32); }
+.arasaka-spine-bar.b5 { background: rgba(110, 9, 18, 0.18); }
+.arasaka-spine-bar.b6 { background: rgba(95, 8, 16, 0.09); }
+
+.arasaka-spine-thread {
+  width: 1px;
+  height: 112px;
+  margin-top: 6px;
+  background: linear-gradient(
+    180deg,
+    rgba(168, 16, 30, 0.45) 0%,
+    rgba(120, 10, 20, 0.12) 60%,
+    transparent 100%
+  );
+}
+
+.arasaka-spine-kanji {
+  margin-top: auto;
+  margin-bottom: 16px;
+  writing-mode: vertical-rl;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.44em;
+  color: #424242;
+  pointer-events: none;
+}
+
+.arasaka-spine-utils {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.arasaka-spine-util-btn {
+  width: 26px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: #5c5c5c;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.arasaka-spine-util-btn:hover,
+.arasaka-spine-util-btn[data-active='true'] {
+  color: #efefef;
+  background: rgba(150, 13, 26, 0.25);
+}
+
+/* --------------------------------------------------------------------------
+   2. Borderless Session & Workspace Index
+   -------------------------------------------------------------------------- */
+[data-theme='arasaka'] .tui-sidebar {
+  position: relative;
+  z-index: 2;
+  background: #050505;
+  border-right: 1px solid #161616;
+}
+
+[data-theme='arasaka'] .sidebar-top {
+  padding: 14px 14px 10px 16px;
+  border-bottom: none;
+  gap: 10px;
+}
+
+[data-theme='arasaka'] .arasaka-sidebar-brand {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 2px;
+}
+
+[data-theme='arasaka'] .arasaka-wordmark {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.28em;
+  color: #f0f0f0;
+  user-select: none;
+}
+
+[data-theme='arasaka'] .arasaka-wordmark em {
+  font-style: normal;
+  color: #b81827;
+}
+
+[data-theme='arasaka'] .sidebar-action-row {
+  gap: 10px;
+}
+
+[data-theme='arasaka'] .sidebar-new-link {
+  color: #c41b2b;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+[data-theme='arasaka'] .sidebar-new-link:hover {
+  color: #efefef;
+}
+
+[data-theme='arasaka'] .sidebar-add-ws-btn {
+  color: #666666;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+[data-theme='arasaka'] .sidebar-add-ws-btn:hover {
+  color: #c41b2b;
+}
+
+[data-theme='arasaka'] .sidebar-search {
+  border-bottom: 1px solid #1b1b1b;
+  padding: 2px 0;
+  font-size: 11px;
+}
+
+[data-theme='arasaka'] .sidebar-search:focus-within {
+  border-bottom-color: #9e0e1c;
+}
+
+[data-theme='arasaka'] .sidebar-section-head {
+  padding: 8px 14px 4px 16px;
+  background: transparent;
+  border-bottom: none;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #555555;
+}
+
+[data-theme='arasaka'] .sidebar-standalone-pane {
+  border-top: 1px solid #161616;
+}
+
+[data-theme='arasaka'] .ws-item {
+  border-radius: 0;
+  padding: 4px 10px 4px 14px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #707070;
+}
+
+[data-theme='arasaka'] .ws-item[data-active='true'] {
+  background: transparent;
+  color: #d8d8d8;
+}
+
+[data-theme='arasaka'] .ws-item:hover {
+  background: #0d0d0d;
+  color: #efefef;
+}
+
+[data-theme='arasaka'] .ws-chevron-svg {
+  color: #8f0c19;
+}
+
+[data-theme='arasaka'] .ws-tree-rail {
+  left: 16px;
+  background: linear-gradient(180deg, rgba(150, 13, 26, 0.55) 0%, #1d1d1d 78%, transparent 100%);
+}
+
+[data-theme='arasaka'] .ws-sessions-list {
+  padding: 2px 0 6px 14px;
+}
+
+[data-theme='arasaka'] .session-item {
+  border-radius: 0;
+  color: #9c9c9c;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+[data-theme='arasaka'] .session-item:hover {
+  background: #0e0e0e;
+  color: #efefef;
+}
+
+/* Signature diagonal dark-red Arasaka active session slash */
+[data-theme='arasaka'] .session-item[data-active='true'],
+[data-theme='arasaka'] .ws-sessions-list .session-item[data-active='true'] {
+  color: #f5f5f5;
+  font-weight: 700;
+  background: linear-gradient(90deg, #8f0c19 0%, #5e0710 84%, transparent 100%);
+  margin-right: 8px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+}
+
+[data-theme='arasaka'] .session-item[data-active='true'] .session-item-glyph,
+[data-theme='arasaka'] .session-item[data-active='true'] .session-item-time {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+[data-theme='arasaka'] .session-item[data-awaiting-approval='true'] {
+  color: #f0f0f0;
+}
+
+[data-theme='arasaka'] .sidebar-foot {
+  border-top: 1px solid #141414;
+  background: #050505;
+  padding: 8px 16px;
+}
+
+[data-theme='arasaka'] .sidebar-settings-btn {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #555555;
+}
+
+[data-theme='arasaka'] .sidebar-settings-btn:hover {
+  color: #efefef;
+}
+
+/* --------------------------------------------------------------------------
+   3. Main Open Spatial Canvas — Horizon Header, Open Stream, Borderless Math
+   -------------------------------------------------------------------------- */
+[data-theme='arasaka'] .main-workspace {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+}
+
+/* Asymmetric Session Horizon Header */
+.arasaka-horizon {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 28px 11px 36px;
+  position: relative;
+  flex-shrink: 0;
+  z-index: 3;
+}
+
+.arasaka-horizon::after {
+  content: '';
+  position: absolute;
+  left: 36px;
+  right: 24px;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    #960d1a 0%,
+    #960d1a 22%,
+    #202020 22.5%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.arasaka-horizon-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.arasaka-horizon-kicker {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #b01220;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arasaka-horizon-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #f2f2f2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arasaka-horizon-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.arasaka-git-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #b5b5b5;
+  padding: 2px 4px;
+  transition: color 120ms ease;
+}
+
+.arasaka-git-btn:hover,
+.arasaka-git-btn[data-active='true'] {
+  color: #f5f5f5;
+}
+
+.arasaka-git-btn em {
+  font-style: normal;
+  color: #c41b2b;
+  font-weight: 800;
+}
+
+.arasaka-horizon-hint {
+  color: #525252;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+/* Open Welcome Banner (zero boxed border) */
+[data-theme='arasaka'] .tui-welcome-box {
+  border: none;
+  background: transparent;
+  padding: 18px 8px 12px;
+}
+
+[data-theme='arasaka'] .welcome-ascii-row {
+  border-bottom: 1px solid #1a1a1a;
+  padding-bottom: 18px;
+  position: relative;
+}
+
+[data-theme='arasaka'] .welcome-ascii-row::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 140px;
+  height: 1px;
+  background: #960d1a;
+}
+
+[data-theme='arasaka'] .welcome-ascii-row .ascii-logo-block {
+  color: #c41b2b;
+  text-shadow: 0 0 12px rgba(158, 14, 28, 0.55);
+}
+
+[data-theme='arasaka'] .welcome-actions {
+  border-bottom: 1px solid #161616;
+}
+
+[data-theme='arasaka'] .tty-action-secondary {
+  border: 1px solid #2b2b2b;
+  border-left: 2px solid #960d1a;
+  background: #0a0a0a;
+  color: #dcdcdc;
+}
+
+[data-theme='arasaka'] .tty-action-secondary:hover {
+  border-color: #960d1a;
+  background: rgba(150, 13, 26, 0.16);
+  color: #f5f5f5;
+}
+
+/* User Directive — diagonal crimson slash mark + crisp hairline bottom */
+[data-theme='arasaka'] .tui-user-turn {
+  background: transparent;
+  padding: 10px 4px 14px 4px;
+  border-bottom: 1px solid #171717;
+  gap: 14px;
+}
+
+[data-theme='arasaka'] .tui-user-turn .tui-prompt-glyph {
+  display: inline-block;
+  width: 20px;
+  height: 18px;
+  margin-top: 2px;
+  color: transparent;
+  font-size: 0;
+  background: #960d1a;
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  text-shadow: none;
+  box-shadow: 0 0 8px rgba(150, 13, 26, 0.35);
+}
+
+[data-theme='arasaka'] .tui-user-text {
+  font-size: 13.8px;
+  font-weight: 600;
+  color: #f4f4f4;
+}
+
+/* Assistant Response — rotated diamond node + fading vertical dark-red trace */
+[data-theme='arasaka'] .tui-assistant-turn {
+  position: relative;
+  gap: 14px;
+  padding: 6px 4px 10px 4px;
+}
+
+[data-theme='arasaka'] .tui-assistant-turn::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 24px;
+  bottom: 10px;
+  width: 1px;
+  background: linear-gradient(180deg, #960d1a 0%, #242424 68%, transparent 100%);
+  pointer-events: none;
+}
+
+[data-theme='arasaka'] .tui-assistant-turn .assistant-bullet {
+  width: 20px;
+  display: flex;
+  justify-content: center;
+  padding-top: 6px;
+  font-size: 0;
+  color: transparent;
+  line-height: 1;
+}
+
+[data-theme='arasaka'] .tui-assistant-turn .assistant-bullet::after {
+  content: '';
+  display: block;
+  width: 7px;
+  height: 7px;
+  background: #efefef;
+  transform: rotate(45deg);
+}
+
+[data-theme='arasaka'] .tui-assistant-turn .assistant-bullet[data-streaming='true']::after {
+  background: #c41b2b;
+  box-shadow: 0 0 8px rgba(196, 27, 43, 0.9);
+}
+
+[data-theme='arasaka'] .assistant-markdown h1,
+[data-theme='arasaka'] .assistant-markdown h2,
+[data-theme='arasaka'] .assistant-markdown h3 {
+  color: #c41b2b;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+[data-theme='arasaka'] .assistant-markdown code:not(pre code) {
+  background: rgba(150, 13, 26, 0.18);
+  color: #e06a74;
+  border: none;
+}
+
+/* Borderless display math anchored solely by a crimson left bar */
+[data-theme='arasaka'] .math-display-box,
+[data-theme='arasaka'] .math-block,
+[data-theme='arasaka'] .katex-display {
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+[data-theme='arasaka'] .math-display-box {
+  border-left: 2px solid #960d1a;
+  padding: 6px 0 6px 18px;
+  margin: 12px 0;
+}
+
+[data-theme='arasaka'] .math-display-box::before,
+[data-theme='arasaka'] .math-display-box::after {
+  display: none;
+}
+
+/* Clean hairline-topped code blocks */
+[data-theme='arasaka'] .code-block-shell,
+[data-theme='arasaka'] .code-block,
+[data-theme='arasaka'] .assistant-markdown pre {
+  background: #0a0a0a;
+  border: none;
+  box-shadow: none;
+}
+
+[data-theme='arasaka'] .code-block-shell {
+  border-top: 1px solid #960d1a;
+  border-bottom: 1px solid #1d1d1d;
+}
+
+[data-theme='arasaka'] .assistant-turn-footer {
+  border-top: 1px solid #181818;
+}
+
+[data-theme='arasaka'] .tui-thought-block,
+[data-theme='arasaka'] .tui-tool-block {
+  border-left: 1px solid #262626;
+  margin-left: 13px;
+}
+
+[data-theme='arasaka'] .tui-permission-box {
+  border: 1px solid #960d1a;
+  background: #090909;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   4. Option C — KATANA UNDERLINE Input Dock (Open Void + Laser Underline)
+   -------------------------------------------------------------------------- */
+[data-theme='arasaka'] .tui-dock-wrapper {
+  background: transparent;
+  border-top: none;
+  padding: 4px 24px 10px 28px;
+}
+
+[data-theme='arasaka'] .dock-input-row {
+  position: relative;
+  background: transparent;
+  border-bottom: none;
+  padding: 9px 0 11px;
+  gap: 12px;
+  align-items: center;
+}
+
+/* Signature Katana crimson-to-graphite laser underline */
+[data-theme='arasaka'] .dock-input-row::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    #b81827 0%,
+    #8f0c19 24%,
+    #2b2b2b 54%,
+    #181818 100%
+  );
+  transition: opacity 150ms ease, filter 150ms ease;
+  pointer-events: none;
+}
+
+[data-theme='arasaka'] .dock-input-row:focus-within::after {
+  background: linear-gradient(
+    90deg,
+    #d42636 0%,
+    #a81220 34%,
+    #3a3a3a 68%,
+    #1e1e1e 100%
+  );
+  filter: drop-shadow(0 0 4px rgba(196, 27, 43, 0.55));
+}
+
+[data-theme='arasaka'] .dock-prompt-caret {
+  color: #b81827;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-shadow: none;
+  line-height: 1.5;
+}
+
+[data-theme='arasaka'] .dock-textarea {
+  font-size: 13px;
+  color: #f0f0f0;
+}
+
+[data-theme='arasaka'] .dock-textarea::placeholder {
+  color: #5e5e5e;
+}
+
+[data-theme='arasaka'] .dock-inline-actions .quiet-link {
+  color: #5a5a5a;
+  font-size: 10px;
+}
+
+[data-theme='arasaka'] .dock-inline-actions .quiet-link:hover {
+  color: #efefef;
+}
+
+[data-theme='arasaka'] .dock-send-btn {
+  background: transparent;
+  border: none;
+  color: #c41b2b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 2px 4px;
+}
+
+[data-theme='arasaka'] .dock-send-btn:hover {
+  color: #f5f5f5;
+  text-shadow: 0 0 6px rgba(196, 27, 43, 0.8);
+}
+
+[data-theme='arasaka'] .dock-stop-btn {
+  background: rgba(150, 13, 26, 0.18);
+  border: 1px solid #960d1a;
+  color: #e87a84;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+}
+
+[data-theme='arasaka'] .tui-status-bar {
+  background: transparent;
+  border-top: none;
+  padding: 8px 0 2px;
+  height: auto;
+  min-height: 22px;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #525252;
+}
+
+[data-theme='arasaka'] .status-mode-btn {
+  color: #c41b2b;
+  font-weight: 800;
+  background: transparent;
+  padding: 0;
+}
+
+[data-theme='arasaka'] .status-model-trigger {
+  color: #a8a8a8;
+  font-weight: 700;
+}
+
+[data-theme='arasaka'] .status-model-trigger:hover {
+  color: #f0f0f0;
+}
+
+/* --------------------------------------------------------------------------
+   5. Open Right Negative-Space HUD (Zero Box Walls + Watermark + Razor Gauges)
+   -------------------------------------------------------------------------- */
+[data-theme='arasaka'] .tui-inspector {
+  position: relative;
+  z-index: 2;
+  background: transparent;
+  border-left: none;
+}
+
+/* Delicate fading vertical hairline instead of a hard box border */
+[data-theme='arasaka'] .tui-inspector[data-open='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22px;
+  bottom: 22px;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    #242424 18%,
+    #960d1a 52%,
+    #202020 82%,
+    transparent 100%
+  );
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Giant quiet architectural 荒坂社 vertical watermark behind right HUD */
+[data-theme='arasaka'] .tui-inspector[data-open='true']::after {
+  content: '荒坂社';
+  position: absolute;
+  right: 12px;
+  top: 36px;
+  font-size: 152px;
+  font-weight: 900;
+  line-height: 0.9;
+  color: rgba(143, 12, 25, 0.065);
+  writing-mode: vertical-rl;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+[data-theme='arasaka'] .inspector-stage {
+  position: relative;
+  z-index: 1;
+}
+
+[data-theme='arasaka'] .inspector-body[data-mode='scope'] {
+  padding: 14px 20px 12px 16px;
+}
+
+[data-theme='arasaka'] .inspector-subbar {
+  background: #070707;
+  border-bottom: 1px solid #181818;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+[data-theme='arasaka'] .arasaka-hud-sec-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #585858;
+  margin-bottom: 4px;
+}
+
+[data-theme='arasaka'] .arasaka-hud-sec-label b {
+  color: #b81827;
+  font-weight: 800;
+}
+
+/* Live PhysicsSculpture in crimson + silver scan-peak */
+[data-theme='arasaka'] .observatory-open {
+  border: none;
+  background: transparent;
+}
+
+[data-theme='arasaka'] .sculpture-pre {
+  color: #b82231;
+  text-shadow: 0 0 6px rgba(184, 24, 39, 0.4);
+}
+
+[data-theme='arasaka'] .sculpture-row[data-lit='base'] {
+  color: #b82231;
+  opacity: 0.86;
+}
+
+[data-theme='arasaka'] .sculpture-row[data-lit='near'] {
+  color: #e03c4c;
+  opacity: 1;
+}
+
+[data-theme='arasaka'] .sculpture-row[data-lit='peak'] {
+  color: #f5f5f5;
+  opacity: 1;
+  text-shadow: 0 0 8px rgba(196, 27, 43, 0.9);
+}
+
+[data-theme='arasaka'] .cytus-scan-beam {
+  background: linear-gradient(90deg, transparent, rgba(196, 27, 43, 0.72), transparent);
+}
+
+[data-theme='arasaka'] .cytus-scan-cap {
+  color: #c41b2b;
+}
+
+/* Crimson laser-projected Gemini Portrait */
+[data-theme='arasaka'] .gemini-portrait-zone {
+  position: relative;
+  border: none;
+  background: transparent;
+}
+
+[data-theme='arasaka'] .gemini-portrait-zone::before {
+  content: '';
+  position: absolute;
+  inset: 10px 0;
+  background: radial-gradient(circle at 50% 50%, rgba(150, 13, 26, 0.14) 0%, transparent 68%);
+  pointer-events: none;
+}
+
+[data-theme='arasaka'] .gemini-print {
+  color: #cf2434;
+  text-shadow: 0 0 6px rgba(184, 24, 39, 0.55);
+  filter: contrast(1.2) brightness(1.18);
+}
+
+/* Razor-Bar Telemetry Gauges & Crimson Braille Sparkline */
+[data-theme='arasaka'] .telemetry-minimal {
+  position: relative;
+  border-top: none;
+  padding-top: 12px;
+  gap: 10px;
+}
+
+[data-theme='arasaka'] .telemetry-minimal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, #960d1a 0%, #242424 45%, transparent 100%);
+}
+
+[data-theme='arasaka'] .telemetry-section {
+  gap: 9px;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  padding: 1px 0;
+  transition: opacity 120ms ease;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-btn:hover {
+  opacity: 0.92;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-btn:hover .arasaka-gauge-k {
+  color: #b8b8b8;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #666666;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-v {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #e6e6e6;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-v[data-tone='red'] {
+  color: #c41b2b;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-v[data-tone='green'] {
+  color: #5ec48a;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-track {
+  height: 2px;
+  width: 100%;
+  background: #1d1d1d;
+  overflow: hidden;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #6e6e6e 0%, #dcdcdc 100%);
+  transition: width 220ms ease;
+}
+
+[data-theme='arasaka'] .arasaka-gauge-fill[data-tone='red'] {
+  background: linear-gradient(90deg, #7a0914 0%, #c41b2b 100%);
+}
+
+[data-theme='arasaka'] .arasaka-gauge-fill[data-tone='green'] {
+  background: linear-gradient(90deg, #2d7a4f 0%, #5ec48a 100%);
+}
+
+[data-theme='arasaka'] .tps-monitor {
+  border-top: none;
+  padding-top: 4px;
+  gap: 4px;
+}
+
+[data-theme='arasaka'] .tps-phase-tag {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #5c5c5c;
+}
+
+[data-theme='arasaka'] .tps-readout-val {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+[data-theme='arasaka'] .btop-graph-open {
+  color: #a81523;
+}
+
+[data-theme='arasaka'] .btop-graph-open[data-active='true'] {
+  color: #d42636;
+}
+
+[data-theme='arasaka'] .arasaka-right-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid #161616;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #666666;
+}
+
+[data-theme='arasaka'] .arasaka-right-foot-btn {
+  color: #707070;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transition: color 120ms ease;
+}
+
+[data-theme='arasaka'] .arasaka-right-foot-btn:hover {
+  color: #f0f0f0;
+}
+
+[data-theme='arasaka'] .arasaka-right-foot-btn em {
+  font-style: normal;
+  color: #c41b2b;
+}
+
+/* --------------------------------------------------------------------------
+   Modals, Popups, Context Cards & Resize Handles
+   -------------------------------------------------------------------------- */
+[data-theme='arasaka'] .tty-popup,
+[data-theme='arasaka'] .settings-modal,
+[data-theme='arasaka'] .command-palette,
+[data-theme='arasaka'] .swarm-board-modal {
+  background: #080808;
+  border: 1px solid #262626;
+  border-top: 2px solid #960d1a;
+}
+
+[data-theme='arasaka'] .context-card {
+  background: #080808;
+  border: 1px solid #1b1b1b;
+  border-left: 2px solid #960d1a;
+}
+
+[data-theme='arasaka'] .resize-handle:hover::after,
+[data-theme='arasaka'] .resize-handle[data-active='true']::after {
+  background: #960d1a;
+}
+
+/* Hide Cytus corner brackets on Arasaka so edges stay razor-clean */
+[data-theme='arasaka'] .fx-lock {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme='arasaka'] .arasaka-gauge-fill,
+  [data-theme='arasaka'] .dock-input-row::after {
+    transition: none;
+  }
+}
