@@ -35,6 +35,17 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   await input.press('Enter');
   const req = await (await page.waitForFunction(() => window.messages.find((m) => m.type === 'prompt'))).jsonValue();
   await emit({ type: 'turn_started', sessionId: 'A', reqId: req.reqId });
+  await page.waitForSelector('.tty-blossom-spinner .arasaka-rect-spinner');
+  const spinnerCheck = await page.evaluate(() => {
+    const rect = document.querySelector('.tty-blossom-spinner .arasaka-rect-spinner');
+    const blossom = document.querySelector('.tty-blossom-spinner .blossom-glyph');
+    return {
+      rectDisplay: rect ? getComputedStyle(rect).display : null,
+      blossomDisplay: blossom ? getComputedStyle(blossom).display : null,
+    };
+  });
+  assert.notEqual(spinnerCheck.rectDisplay, 'none', 'ARASAKA should render the spinning rectangle');
+  assert.equal(spinnerCheck.blossomDisplay, 'none', 'ARASAKA should hide the blossom wheel');
   await update({ sessionUpdate: 'usage_update', used: 248_400, size: 1_048_576 });
   await update({
     sessionUpdate: 'agent_message_chunk',

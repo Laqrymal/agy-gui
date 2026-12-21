@@ -123,21 +123,32 @@ export const BlossomSpinner: React.FC<{ className?: string }> = ({ className }) 
       aria-hidden="true"
     >
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-        {stage.rays.map((ray, idx) => (
-          <line
-            key={idx}
-            x1={ray.x1}
-            y1={ray.y1}
-            x2={ray.x2}
-            y2={ray.y2}
-            stroke="currentColor"
-            strokeWidth={stage.strokeWidth}
-            strokeLinecap="round"
-          />
-        ))}
-        {stage.coreRadius > 0 && (
-          <circle cx="7" cy="7" r={stage.coreRadius} fill="currentColor" />
-        )}
+        <g className="blossom-glyph">
+          {stage.rays.map((ray, idx) => (
+            <line
+              key={idx}
+              x1={ray.x1}
+              y1={ray.y1}
+              x2={ray.x2}
+              y2={ray.y2}
+              stroke="currentColor"
+              strokeWidth={stage.strokeWidth}
+              strokeLinecap="round"
+            />
+          ))}
+          {stage.coreRadius > 0 && (
+            <circle cx="7" cy="7" r={stage.coreRadius} fill="currentColor" />
+          )}
+        </g>
+        <rect
+          className="arasaka-rect-spinner"
+          x="3.5"
+          y="4.75"
+          width="7"
+          height="4.5"
+          stroke="currentColor"
+          strokeWidth="1.25"
+        />
       </svg>
     </span>
   );

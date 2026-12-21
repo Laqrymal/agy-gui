@@ -3507,6 +3507,10 @@ textarea:focus-visible {
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 45%, transparent));
 }
 
+.arasaka-rect-spinner {
+  display: none;
+}
+
 .app-shell[data-theme='chalkboard-light'] .tty-blossom-spinner svg {
   filter: none;
 }
