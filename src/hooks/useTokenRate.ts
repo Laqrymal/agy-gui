@@ -76,7 +76,19 @@ export function summarizeLastCompletedTurn(entries: TranscriptEntry[]): {
     };
   }
 
-  const sec = Math.max(0.5, genMs / 1000);
+  // Replayed history arrives instantaneously (genMs ~ 0–100ms) with no real
+  // streaming timestamps. Keep the token count, but never fabricate an absurd
+  // speed like 748 T/S by dividing replayed tokens by a clamped 0.5s floor.
+  if (genMs < 350) {
+    return {
+      tokens,
+      avgTps: 0,
+      peakTps: 0,
+      samples: Array(TPS_GRAPH_SAMPLES).fill(0),
+    };
+  }
+
+  const sec = genMs / 1000;
   const avgTps = Number((tokens / sec).toFixed(1));
   const peakTps = Number((avgTps * 1.28).toFixed(1));
 
@@ -330,12 +342,12 @@ export function useTokenRate(
     }
   }, [sessionId, isStreaming]);
 
-  // Hydrate average speed when an existing session's history finishes loading asynchronously
+  // Hydrate average speed when a timed session finishes loading asynchronously
   useEffect(() => {
     if (isStreaming || entries.length === 0) return;
     if (metrics.turnTokens > 0 && metrics.avgTps > 0) return;
     const summary = summarizeLastCompletedTurn(entries);
-    if (summary.tokens <= 0 && summary.avgTps <= 0) return;
+    if (summary.avgTps <= 0) return;
     lastSampledCharsRef.current = agentChars;
     turnStartCharsRef.current = agentChars;
     peakRef.current = summary.peakTps;

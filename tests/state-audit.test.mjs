@@ -345,6 +345,38 @@ describe('useTokenRate session-switch spike prevention', () => {
     assert.equal(transition.metrics?.avgTps, 100);
     assert.equal(transition.metrics?.peakTps, 100);
   });
+
+  it('does not fabricate absurd throughput speeds for instantaneously replayed history turns', () => {
+    const replayedEntries = [
+      { id: 'u1', kind: 'user', text: 'Yes, remove that.', timestamp: 1000 },
+      {
+        id: 'a1',
+        kind: 'assistant',
+        text: 'x'.repeat(1420), // ~374 estimated tokens replayed in 20ms
+        streaming: false,
+        startedAt: 1000,
+        completedAt: 1020,
+      },
+    ];
+
+    const transition = computeTokenRateTransition({
+      prevSessionId: null,
+      sessionId: 'replayed-session',
+      wasStreaming: false,
+      isStreaming: false,
+      entries: replayedEntries,
+      agentChars: 1420,
+      turnStartChars: 0,
+      turnActiveMs: 0,
+      prevPeak: 0,
+      prevSamples: Array(TPS_GRAPH_SAMPLES).fill(0),
+      phase: 'idle',
+    });
+
+    assert.equal(transition.metrics?.avgTps, 0);
+    assert.equal(transition.metrics?.peakTps, 0);
+    assert.equal(transition.metrics?.turnTokens, Math.round(1420 / 3.8));
+  });
 });
 
 describe('usePresence StrictMode and mid-transition resilience', () => {
