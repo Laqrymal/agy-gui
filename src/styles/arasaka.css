@@ -670,7 +670,8 @@
 [data-theme='arasaka'] .tui-assistant-turn::before {
   content: '';
   position: absolute;
-  left: 13px;
+  left: 14px;
+  transform: translateX(-50%);
   top: 24px;
   bottom: 10px;
   width: 1px;

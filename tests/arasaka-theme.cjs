@@ -71,6 +71,19 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   // Verify razor gauge fill actually renders with real non-zero box width & height
   const gaugeRect = await page.locator('.arasaka-gauge-btn[data-meter="ctx"] .arasaka-gauge-fill').boundingBox();
   assert.ok(gaugeRect && gaugeRect.width > 10 && gaugeRect.height >= 2, 'ARASAKA gauge fill must render with non-zero dimensions');
+  // Verify the vertical crimson trace line is centered under the assistant diamond
+  const railDelta = await page.evaluate(() => {
+    const turn = document.querySelector('.tui-assistant-turn');
+    const bullet = turn?.querySelector('.assistant-bullet');
+    if (!turn || !bullet) return null;
+    const turnRect = turn.getBoundingClientRect();
+    const bulletRect = bullet.getBoundingClientRect();
+    const bulletCenterX = bulletRect.left + bulletRect.width / 2 - turnRect.left;
+    const beforeLeft = parseFloat(getComputedStyle(turn, '::before').left);
+    return Math.abs(bulletCenterX - beforeLeft);
+  });
+  assert.ok(railDelta !== null && railDelta < 0.25, `Vertical rail must align with diamond center (delta=${railDelta})`);
+
   // Verify placeholder leaves leading space for the hollow block cursor
   const placeholder = await input.getAttribute('placeholder');
   assert.ok(placeholder && placeholder.startsWith('  '), 'ARASAKA placeholder must preserve leading spaces for the block cursor');
