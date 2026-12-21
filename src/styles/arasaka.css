@@ -365,14 +365,34 @@
   color: #efefef;
 }
 
-/* Signature diagonal dark-red Arasaka active session slash */
+/* Signature diagonal dark-red Arasaka active session slash
+   Drawn on ::before so RUN / ASK badges and timestamps are never corner-clipped. */
 [data-theme='arasaka'] .session-item[data-active='true'],
 [data-theme='arasaka'] .ws-sessions-list .session-item[data-active='true'] {
+  position: relative;
   color: #f5f5f5;
   font-weight: 700;
+  background: transparent;
+  margin-right: 6px;
+  padding-right: 16px;
+  clip-path: none;
+}
+
+[data-theme='arasaka'] .session-item[data-active='true']::before,
+[data-theme='arasaka'] .ws-sessions-list .session-item[data-active='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   background: linear-gradient(90deg, #8f0c19 0%, #5e0710 84%, transparent 100%);
-  margin-right: 8px;
   clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 100%, 0 100%);
+  pointer-events: none;
+}
+
+[data-theme='arasaka'] .session-item[data-active='true'] > *,
+[data-theme='arasaka'] .ws-sessions-list .session-item[data-active='true'] > * {
+  position: relative;
+  z-index: 1;
 }
 
 [data-theme='arasaka'] .session-item[data-active='true'] .session-item-glyph,
@@ -592,30 +612,17 @@
   color: #f2f2f2;
 }
 
-/* Spinning crimson rectangle indicator replacing the blossom wheel in ARASAKA */
-@keyframes arasaka-rect-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+/* Classic 6-dot CLI Braille spinning rectangle replacing the blossom wheel in ARASAKA */
+[data-theme='arasaka'] .tty-blossom-spinner {
+  color: #dc1e32;
 }
 
 [data-theme='arasaka'] .tty-blossom-spinner .blossom-glyph {
   display: none;
 }
 
-[data-theme='arasaka'] .tty-blossom-spinner .arasaka-rect-spinner {
+[data-theme='arasaka'] .tty-blossom-spinner .arasaka-dots-spinner {
   display: block;
-  transform-box: view-box;
-  transform-origin: 7px 7px;
-  animation: arasaka-rect-spin 1.15s linear infinite;
-}
-
-[data-theme='arasaka'] .app-shell[data-fx='off'] .tty-blossom-spinner .arasaka-rect-spinner {
-  animation: none;
-  transform: rotate(35deg);
 }
 
 /* Assistant Response — rotated diamond node + fading vertical dark-red trace */
@@ -1211,10 +1218,5 @@
   [data-theme='arasaka'] .arasaka-gauge-fill,
   [data-theme='arasaka'] .dock-input-row::after {
     transition: none;
-  }
-
-  [data-theme='arasaka'] .tty-blossom-spinner .arasaka-rect-spinner {
-    animation: none;
-    transform: rotate(35deg);
   }
 }

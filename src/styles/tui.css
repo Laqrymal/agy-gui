@@ -3507,7 +3507,7 @@ textarea:focus-visible {
   filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 45%, transparent));
 }
 
-.arasaka-rect-spinner {
+.arasaka-dots-spinner {
   display: none;
 }
 

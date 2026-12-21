@@ -6,6 +6,30 @@ const BLOSSOM_CYCLE = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1] as const;
 const WAVE_LEVELS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 const DECODE_GLYPHS = '░▒▓█/─+:=*#';
 
+// Exact 2x3 six-dot Braille rectangle coordinates centered at (7, 7)
+const SIX_DOT_COORDS: ReadonlyArray<readonly [number, number]> = [
+  [5.4, 4.2], // dot 1: left-top
+  [5.4, 7.0], // dot 2: left-mid
+  [5.4, 9.8], // dot 3: left-bottom
+  [8.6, 4.2], // dot 4: right-top
+  [8.6, 7.0], // dot 5: right-mid
+  [8.6, 9.8], // dot 6: right-bottom
+];
+
+// Classic 10-frame CLI 6-dot Braille spinner (⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+const SIX_DOT_FRAMES: ReadonlyArray<readonly number[]> = [
+  [0, 1, 3],
+  [0, 3, 4],
+  [0, 3, 4, 5],
+  [3, 4, 5],
+  [2, 3, 4, 5],
+  [2, 4, 5],
+  [1, 2, 5],
+  [0, 1, 2, 5],
+  [0, 1, 2],
+  [0, 1, 2, 3],
+];
+
 interface BlossomRay {
   x1: number;
   y1: number;
@@ -108,14 +132,15 @@ export const BrailleSpinner: React.FC<{ className?: string }> = ({ className }) 
 
 export const BlossomSpinner: React.FC<{ className?: string }> = ({ className }) => {
   const motionAllowed = useMotionAllowed();
-  const [frame, setFrame] = useState(0);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!motionAllowed) return;
-    const id = window.setInterval(() => setFrame((f) => (f + 1) % BLOSSOM_CYCLE.length), 280);
+    const id = window.setInterval(() => setTick((t) => (t + 1) % 300), 90);
     return () => window.clearInterval(id);
   }, [motionAllowed]);
-  const stageIndex = motionAllowed ? BLOSSOM_CYCLE[frame] : 4;
+  const stageIndex = motionAllowed ? BLOSSOM_CYCLE[Math.floor(tick / 3) % BLOSSOM_CYCLE.length] : 4;
   const stage = BLOSSOM_STAGES[stageIndex];
+  const brailleDots = motionAllowed ? SIX_DOT_FRAMES[tick % SIX_DOT_FRAMES.length] : SIX_DOT_FRAMES[0];
   return (
     <span
       className={className || 'tty-blossom-spinner'}
@@ -140,15 +165,18 @@ export const BlossomSpinner: React.FC<{ className?: string }> = ({ className }) 
             <circle cx="7" cy="7" r={stage.coreRadius} fill="currentColor" />
           )}
         </g>
-        <rect
-          className="arasaka-rect-spinner"
-          x="3.5"
-          y="4.75"
-          width="7"
-          height="4.5"
-          stroke="currentColor"
-          strokeWidth="1.25"
-        />
+        <g className="arasaka-dots-spinner">
+          {SIX_DOT_COORDS.map(([cx, cy], idx) => (
+            <circle
+              key={idx}
+              cx={cx}
+              cy={cy}
+              r={1.08}
+              fill="currentColor"
+              opacity={brailleDots.includes(idx) ? 1 : 0.16}
+            />
+          ))}
+        </g>
       </svg>
     </span>
   );

@@ -35,17 +35,22 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   await input.press('Enter');
   const req = await (await page.waitForFunction(() => window.messages.find((m) => m.type === 'prompt'))).jsonValue();
   await emit({ type: 'turn_started', sessionId: 'A', reqId: req.reqId });
-  await page.waitForSelector('.tty-blossom-spinner .arasaka-rect-spinner');
+  await page.waitForSelector('.tty-blossom-spinner .arasaka-dots-spinner');
   const spinnerCheck = await page.evaluate(() => {
-    const rect = document.querySelector('.tty-blossom-spinner .arasaka-rect-spinner');
+    const dots = document.querySelector('.tty-blossom-spinner .arasaka-dots-spinner');
     const blossom = document.querySelector('.tty-blossom-spinner .blossom-glyph');
+    const activeRow = document.querySelector('.session-item[data-active="true"]');
     return {
-      rectDisplay: rect ? getComputedStyle(rect).display : null,
+      dotsDisplay: dots ? getComputedStyle(dots).display : null,
+      dotCount: dots ? dots.querySelectorAll('circle').length : 0,
       blossomDisplay: blossom ? getComputedStyle(blossom).display : null,
+      activeClipPath: activeRow ? getComputedStyle(activeRow).clipPath : 'none',
     };
   });
-  assert.notEqual(spinnerCheck.rectDisplay, 'none', 'ARASAKA should render the spinning rectangle');
+  assert.notEqual(spinnerCheck.dotsDisplay, 'none', 'ARASAKA should render the 6-dot Braille spinner');
+  assert.equal(spinnerCheck.dotCount, 6, 'ARASAKA spinner should have 6 dots in a 2x3 rectangle');
   assert.equal(spinnerCheck.blossomDisplay, 'none', 'ARASAKA should hide the blossom wheel');
+  assert.equal(spinnerCheck.activeClipPath, 'none', 'Active session row must not clip-path its RUN/ASK badges');
   await update({ sessionUpdate: 'usage_update', used: 248_400, size: 1_048_576 });
   await update({
     sessionUpdate: 'agent_message_chunk',
