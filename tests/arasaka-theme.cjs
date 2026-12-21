@@ -45,10 +45,19 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   });
   await emit({ type: 'turn_finished', sessionId: 'A', reqId: req.reqId, result: { stopReason: 'end_turn' } });
   await page.waitForSelector('.arasaka-horizon');
-  await page.waitForSelector('.arasaka-gauge-btn[data-meter="ctx"]');
+  await page.waitForFunction(() =>
+    document.querySelector('.arasaka-gauge-btn[data-meter="ctx"]')?.textContent?.includes('23.7%')
+  );
 
   assert.equal(await page.locator('.arasaka-horizon').count(), 1);
   assert.ok((await page.locator('.arasaka-gauge-btn[data-meter="ctx"]').innerText()).includes('23.7%'));
+
+  // Verify razor gauge fill actually renders with real non-zero box width & height
+  const gaugeRect = await page.locator('.arasaka-gauge-btn[data-meter="ctx"] .arasaka-gauge-fill').boundingBox();
+  assert.ok(gaugeRect && gaugeRect.width > 10 && gaugeRect.height >= 2, 'ARASAKA gauge fill must render with non-zero dimensions');
+  // Verify placeholder leaves leading space for the hollow block cursor
+  const placeholder = await input.getAttribute('placeholder');
+  assert.ok(placeholder && placeholder.startsWith('  '), 'ARASAKA placeholder must preserve leading spaces for the block cursor');
 
   // Clicking ? on the spine opens shortcuts directly inside the right inspector
   await page.locator('.arasaka-spine-util-btn[aria-label="Toggle keyboard shortcuts"]').click();

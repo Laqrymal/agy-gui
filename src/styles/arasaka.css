@@ -265,13 +265,8 @@
   font-size: 13px;
   font-weight: 900;
   letter-spacing: 0.28em;
-  color: #f0f0f0;
+  color: #c41b2b;
   user-select: none;
-}
-
-[data-theme='arasaka'] .arasaka-wordmark em {
-  font-style: normal;
-  color: #b81827;
 }
 
 [data-theme='arasaka'] .sidebar-action-row {
@@ -1022,6 +1017,7 @@
 }
 
 [data-theme='arasaka'] .arasaka-gauge-track {
+  display: block;
   height: 2px;
   width: 100%;
   background: #1d1d1d;
@@ -1029,6 +1025,7 @@
 }
 
 [data-theme='arasaka'] .arasaka-gauge-fill {
+  display: block;
   height: 100%;
   background: linear-gradient(90deg, #6e6e6e 0%, #dcdcdc 100%);
   transition: width 220ms ease;

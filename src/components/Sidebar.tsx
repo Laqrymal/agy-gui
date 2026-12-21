@@ -887,30 +887,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="sidebar-top">
           {theme === 'arasaka' && (
             <div className="arasaka-sidebar-brand">
-              <span className="arasaka-wordmark">
-                ARA<em>SAKA</em>
-              </span>
-              <button
-                type="button"
-                className="sidebar-new-link"
-                onClick={() => onNewStandaloneSession()}
-                title="New standalone chat in an isolated hidden folder"
-              >
-                + NEW
-              </button>
+              <span className="arasaka-wordmark">ARASAKA</span>
             </div>
           )}
           <div className="sidebar-action-row">
-            {theme !== 'arasaka' && (
-              <button
-                type="button"
-                className="sidebar-new-link"
-                onClick={() => onNewStandaloneSession()}
-                title="New standalone chat in an isolated hidden folder"
-              >
-                <span>+ new chat</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className="sidebar-new-link"
+              onClick={() => onNewStandaloneSession()}
+              title="New standalone chat in an isolated hidden folder"
+            >
+              <span>+ new chat</span>
+            </button>
 
             <button
               type="button"

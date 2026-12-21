@@ -951,7 +951,7 @@ export const InputDock: React.FC<InputDockProps> = ({
                       ? '  Steer turn… (Enter send · ⌥M queue · Esc stop)'
                       : '  Queue follow-up… (Enter queue · ⌥M steer · Esc stop)'
                     : theme === 'arasaka'
-                      ? 'Enter directive… (/ skills · @ files · drop image)'
+                      ? '  Enter directive… (/ skills · @ files · drop image)'
                       : '  Message Antigravity… (/ commands · @ file · drop image)'
               }
               onChange={(e) => {
