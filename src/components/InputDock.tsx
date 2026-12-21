@@ -1255,10 +1255,10 @@ export const InputDock: React.FC<InputDockProps> = ({
               className="quiet-link status-tps-pill"
               data-active={tokenRate.phase === 'think' || tokenRate.phase === 'output'}
               onClick={() => onSelectInspector('scope')}
-              title={`Tokens/sec monitor (avg ${tokenRate.avgTps.toFixed(1)} · peak ${Math.round(tokenRate.peakTps)})`}
+              title={`Average speed: ${tokenRate.avgTps.toFixed(1)} tok/s (live ${tokenRate.currentTps.toFixed(1)} · peak ${Math.round(tokenRate.peakTps)})`}
             >
               <span className="tps-led" data-phase={tokenRate.phase} />
-              <span>{tokenRate.currentTps.toFixed(1)} tok/s</span>
+              <span>{tokenRate.avgTps.toFixed(1)} tok/s</span>
             </button>
           )}
         </div>

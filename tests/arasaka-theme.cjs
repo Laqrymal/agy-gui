@@ -59,11 +59,20 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
       text: '### Telemetry Check\n\n$$\\omega(q) = \\sqrt{\\frac{\\kappa}{\\rho} q^4 + \\gamma q^2}$$\n',
     },
   });
-  await emit({ type: 'turn_finished', sessionId: 'A', reqId: req.reqId, result: { stopReason: 'end_turn' } });
+  await emit({
+    type: 'turn_finished',
+    sessionId: 'A',
+    reqId: req.reqId,
+    result: { stopReason: 'end_turn', usage: { outputTokens: 120, thoughtTokens: 30 } },
+  });
   await page.waitForSelector('.arasaka-horizon');
   await page.waitForFunction(() =>
     document.querySelector('.arasaka-gauge-btn[data-meter="ctx"]')?.textContent?.includes('23.7%')
   );
+  await page.waitForFunction(() => {
+    const val = document.querySelector('.tps-readout-val')?.textContent?.trim();
+    return Boolean(val && parseFloat(val) > 0);
+  });
 
   assert.equal(await page.locator('.arasaka-horizon').count(), 1);
   assert.ok((await page.locator('.arasaka-gauge-btn[data-meter="ctx"]').innerText()).includes('23.7%'));

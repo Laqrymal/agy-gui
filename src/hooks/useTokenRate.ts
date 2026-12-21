@@ -330,6 +330,26 @@ export function useTokenRate(
     }
   }, [sessionId, isStreaming]);
 
+  // Hydrate average speed when an existing session's history finishes loading asynchronously
+  useEffect(() => {
+    if (isStreaming || entries.length === 0) return;
+    if (metrics.turnTokens > 0 && metrics.avgTps > 0) return;
+    const summary = summarizeLastCompletedTurn(entries);
+    if (summary.tokens <= 0 && summary.avgTps <= 0) return;
+    lastSampledCharsRef.current = agentChars;
+    turnStartCharsRef.current = agentChars;
+    peakRef.current = summary.peakTps;
+    samplesRef.current = summary.samples;
+    setMetrics({
+      currentTps: 0,
+      avgTps: summary.avgTps,
+      peakTps: summary.peakTps,
+      turnTokens: summary.tokens,
+      phase: 'idle',
+      samples: summary.samples,
+    });
+  }, [entries, isStreaming, agentChars, metrics.turnTokens, metrics.avgTps]);
+
   // Stable 250ms sampler — runs ONLY while streaming or during the 1s idle decay tail
   useEffect(() => {
     if (!isStreaming && tailDecayTicksRef.current <= 0) return;

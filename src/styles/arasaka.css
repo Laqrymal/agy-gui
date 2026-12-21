@@ -1191,6 +1191,13 @@
   color: #d42636;
 }
 
+[data-theme='arasaka'] .tps-monitor-stats {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #555555;
+}
+
 [data-theme='arasaka'] .arasaka-right-foot {
   display: flex;
   justify-content: space-between;

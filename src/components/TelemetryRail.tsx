@@ -125,7 +125,7 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
   const showQuotaPlaceholders = !quotaData || quotaRefreshing;
 
   const isGenerating = tokenRate.phase === 'think' || tokenRate.phase === 'output';
-  const rateText = tokenRate.currentTps.toFixed(1);
+  const rateText = tokenRate.avgTps.toFixed(1);
 
   if (theme === 'arasaka') {
     return (
@@ -233,6 +233,20 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
           >
             {graphLines.join('\n')}
           </pre>
+
+          <div className="tps-monitor-stats">
+            {tokenRate.turnTokens > 0 || isStreaming ? (
+              <>
+                <span>PEAK {Math.round(tokenRate.peakTps)}</span>
+                <span>{formatCompactTokens(tokenRate.turnTokens)} TOK</span>
+              </>
+            ) : (
+              <>
+                <span>PEAK 0</span>
+                <span>0 TOK</span>
+              </>
+            )}
+          </div>
         </div>
 
         <div className="arasaka-right-foot">
@@ -363,13 +377,13 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
           {tokenRate.turnTokens > 0 || isStreaming ? (
             <>
               <span>
-                avg {tokenRate.avgTps.toFixed(1)} · peak {Math.round(tokenRate.peakTps)}
+                live {tokenRate.currentTps.toFixed(1)} · peak {Math.round(tokenRate.peakTps)}
               </span>
               <span>{formatCompactTokens(tokenRate.turnTokens)} tok</span>
             </>
           ) : (
             <>
-              <span>avg 0.0 · peak 0</span>
+              <span>live 0.0 · peak 0</span>
               <span>0 tok</span>
             </>
           )}

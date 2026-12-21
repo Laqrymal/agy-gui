@@ -579,10 +579,10 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
         >
           <span className="tps-phase-tag">
             <span className="tps-led" data-phase={tokenRate.phase} />
-            <span className="inspector-tps-val">{tokenRate.currentTps.toFixed(1)} tok/s</span>
+            <span className="inspector-tps-val">{tokenRate.avgTps.toFixed(1)} tok/s</span>
           </span>
           <span className="inspector-tps-meta">
-            avg {tokenRate.avgTps.toFixed(1)} · pk {Math.round(tokenRate.peakTps)}
+            live {tokenRate.currentTps.toFixed(1)} · pk {Math.round(tokenRate.peakTps)}
           </span>
         </button>
       )}
