@@ -59,6 +59,34 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   const placeholder = await input.getAttribute('placeholder');
   assert.ok(placeholder && placeholder.startsWith('  '), 'ARASAKA placeholder must preserve leading spaces for the block cursor');
 
+  // Verify all modes share the same unified crimson color (no per-mode rainbow colors)
+  const modeColors = await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    return ['--mode-default', '--mode-accept-edits', '--mode-auto', '--mode-plan'].map((k) =>
+      cs.getPropertyValue(k).trim().toLowerCase()
+    );
+  });
+  assert.equal(new Set(modeColors).size, 1, 'All ARASAKA modes should share one unified crimson color');
+
+  // Verify the 4 thinking effort levels map to 4 distinct crimson shades
+  const effortColors = await page.evaluate(() => {
+    const cs = getComputedStyle(document.documentElement);
+    return ['--effort-0', '--effort-1', '--effort-2', '--effort-3'].map((k) =>
+      cs.getPropertyValue(k).trim().toLowerCase()
+    );
+  });
+  assert.equal(new Set(effortColors).size, 4, 'All 4 ARASAKA effort levels must have distinct crimson shades');
+
+  // Verify mode button text stays readable (bright white on dark red) when hovered
+  const modeBtn = page.locator('.status-mode-btn');
+  await modeBtn.hover();
+  const hoverStyle = await modeBtn.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { color: cs.color, bg: cs.backgroundColor };
+  });
+  assert.equal(hoverStyle.color, 'rgb(245, 245, 245)', 'Hovered mode button text must stay bright and readable');
+  assert.notEqual(hoverStyle.color, hoverStyle.bg, 'Hovered mode button text must not match its background');
+
   // Clicking ? on the spine opens shortcuts directly inside the right inspector
   await page.locator('.arasaka-spine-util-btn[aria-label="Toggle keyboard shortcuts"]').click();
   await page.waitForFunction(() => document.querySelector('#inspector-sidebar')?.getAttribute('data-tab') === 'shortcuts');

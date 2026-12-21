@@ -68,12 +68,12 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   );
   const effortColor =
     effortTier === 0
-      ? 'var(--ansi-cyan)'
+      ? 'var(--effort-0, var(--ansi-cyan))'
       : effortTier === 1
-        ? 'var(--ansi-blue)'
+        ? 'var(--effort-1, var(--ansi-blue))'
         : effortTier === 2
-          ? 'var(--ansi-orange)'
-          : 'var(--ansi-red)';
+          ? 'var(--effort-2, var(--ansi-orange))'
+          : 'var(--effort-3, var(--ansi-red))';
   const modeName =
     modeOpt?.options.find((o) => o.value === modeOpt.currentValue)?.name ||
     modeOpt?.currentValue ||

@@ -258,10 +258,16 @@
   --grid-dot: rgba(255, 255, 255, 0.02);
   --vignette-edge: rgba(0, 0, 0, 0.45);
 
-  --mode-default: #5ec48a;
-  --mode-accept-edits: #c8c8c8;
+  --mode-default: #c41b2b;
+  --mode-accept-edits: #c41b2b;
   --mode-auto: #c41b2b;
-  --mode-plan: #d4aa4c;
+  --mode-plan: #c41b2b;
+
+  /* Four-tier Arasaka crimson ramp for thinking effort (low → extra) */
+  --effort-0: #8a4a52;
+  --effort-1: #b52d3c;
+  --effort-2: #dc1e32;
+  --effort-3: #ff384c;
 
   --syn-keyword: #c92030;
   --syn-string: #7cc997;
