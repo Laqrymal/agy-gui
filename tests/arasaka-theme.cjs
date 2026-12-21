@@ -51,6 +51,26 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   assert.equal(spinnerCheck.dotCount, 6, 'ARASAKA spinner should have 6 dots in a 2x3 rectangle');
   assert.equal(spinnerCheck.blossomDisplay, 'none', 'ARASAKA should hide the blossom wheel');
   assert.equal(spinnerCheck.activeClipPath, 'none', 'Active session row must not clip-path its RUN/ASK badges');
+  await update({
+    sessionUpdate: 'tool_call',
+    toolCallId: 'tc_ar_1',
+    name: 'write_file',
+    status: 'in_progress',
+    content: [{ type: 'diff', path: 'arasaka.css', newText: 'ok' }],
+  });
+  await page.waitForSelector('.tool-status-glyph[data-status="in_progress"]');
+  const runToolColor = await page.locator('.tool-status-glyph[data-status="in_progress"]').evaluate((el) => getComputedStyle(el).color);
+  assert.equal(runToolColor, 'rgb(220, 30, 50)', 'ARASAKA running tool dot should be vivid crimson');
+
+  await update({
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'tc_ar_1',
+    status: 'completed',
+  });
+  await page.waitForSelector('.tool-status-glyph[data-status="completed"]');
+  const doneToolColor = await page.locator('.tool-status-glyph[data-status="completed"]').evaluate((el) => getComputedStyle(el).color);
+  assert.equal(doneToolColor, 'rgb(212, 212, 212)', 'ARASAKA completed tool dot should be silver');
+
   await update({ sessionUpdate: 'usage_update', used: 248_400, size: 1_048_576 });
   await update({
     sessionUpdate: 'agent_message_chunk',

@@ -757,9 +757,77 @@
 }
 
 [data-theme='arasaka'] .tui-thought-block,
-[data-theme='arasaka'] .tui-tool-block {
-  border-left: 1px solid #262626;
+[data-theme='arasaka'] .tui-tool {
+  border-left: 1px solid #242424;
+  padding-left: 10px;
   margin-left: 13px;
+}
+
+/* Option 1: Silver + Crimson tool call palette */
+[data-theme='arasaka'] .tui-tool[data-status='in_progress'],
+[data-theme='arasaka'] .tui-tool[data-status='pending'] {
+  border-left-color: #9e0e1c;
+}
+
+[data-theme='arasaka'] .tui-tool[data-status='failed'],
+[data-theme='arasaka'] .tui-tool[data-status='cancelled'] {
+  border-left-color: #ff384c;
+}
+
+[data-theme='arasaka'] .tool-status-glyph[data-status='completed'] {
+  color: #d4d4d4;
+}
+
+[data-theme='arasaka'] .tool-status-glyph[data-status='in_progress'],
+[data-theme='arasaka'] .tool-status-glyph[data-status='pending'] {
+  color: #dc1e32;
+  text-shadow: 0 0 6px rgba(220, 30, 50, 0.85);
+}
+
+[data-theme='arasaka'] .tool-status-glyph[data-status='failed'],
+[data-theme='arasaka'] .tool-status-glyph[data-status='cancelled'] {
+  color: #ff384c;
+  text-shadow: 0 0 6px rgba(255, 56, 76, 0.8);
+}
+
+[data-theme='arasaka'] .tool-name {
+  color: #ececec;
+}
+
+[data-theme='arasaka'] .tool-arg-summary {
+  color: #848484;
+}
+
+[data-theme='arasaka'] .tool-elbow {
+  color: #7a1620;
+}
+
+[data-theme='arasaka'] .tool-summary-text[data-status='in_progress'],
+[data-theme='arasaka'] .tool-summary-text[data-status='pending'] {
+  color: #c41b2b;
+}
+
+[data-theme='arasaka'] .tool-summary-text[data-status='failed'],
+[data-theme='arasaka'] .tool-summary-text[data-status='cancelled'] {
+  color: #ff4757;
+  font-weight: 600;
+}
+
+[data-theme='arasaka'] .turn-process-dot {
+  color: #d4d4d4;
+}
+
+[data-theme='arasaka'] .turn-process-dot[data-failed='true'] {
+  color: #ff384c;
+  text-shadow: 0 0 6px rgba(255, 56, 76, 0.75);
+}
+
+[data-theme='arasaka'] .turn-process-rail {
+  background: #242424;
+}
+
+[data-theme='arasaka'] .turn-process-items .tui-tool {
+  margin-left: 0;
 }
 
 [data-theme='arasaka'] .tui-permission-box {

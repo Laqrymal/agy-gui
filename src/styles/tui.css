@@ -2682,6 +2682,14 @@ textarea:focus-visible {
   color: var(--fg-muted);
 }
 
+.tool-summary-text[data-status='failed'] {
+  color: var(--ansi-red);
+}
+
+.tool-summary-text[data-status='pending'] {
+  color: var(--ansi-yellow);
+}
+
 .tool-output-box {
   margin-top: 4px;
   margin-left: 6px;

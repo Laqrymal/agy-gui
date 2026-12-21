@@ -139,7 +139,11 @@ export const TurnProcessFold = React.memo(({
         </span>
 
         {summary.toolCount > 0 && (
-          <span className="turn-process-dot" aria-hidden="true">
+          <span
+            className="turn-process-dot"
+            data-failed={summary.failedToolCount > 0 || undefined}
+            aria-hidden="true"
+          >
             ●
           </span>
         )}

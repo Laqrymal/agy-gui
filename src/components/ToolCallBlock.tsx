@@ -186,7 +186,7 @@ export const ToolCallBlock = React.memo(({ tool, globalExpanded }: ToolCallBlock
         : `${Math.round(elapsedMs)}ms`;
 
   return (
-    <div className="tui-tool tty-branch">
+    <div className="tui-tool tty-branch" data-status={tool.status}>
       <button
         type="button"
         className="tool-header-row"
@@ -233,16 +233,7 @@ export const ToolCallBlock = React.memo(({ tool, globalExpanded }: ToolCallBlock
         </span>
         <div className="tool-branch-content">
           <div className="tool-summary-line">
-            <span
-              style={{
-                color:
-                  tool.status === 'failed'
-                    ? 'var(--ansi-red)'
-                    : tool.status === 'pending'
-                      ? 'var(--ansi-yellow)'
-                      : 'var(--fg-muted)',
-              }}
-            >
+            <span className="tool-summary-text" data-status={tool.status}>
               {summaryLine}
             </span>
           </div>
