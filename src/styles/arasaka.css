@@ -914,6 +914,27 @@
   background: #242424;
 }
 
+/* Lock turn-process chevron, thinking chevron, and active spinner onto the 14px rail */
+[data-theme='arasaka'] .turn-process-toggle {
+  padding-left: 6px;
+}
+
+[data-theme='arasaka'] .turn-process-body-wrap {
+  margin-left: 13.5px;
+}
+
+[data-theme='arasaka'] .thinking-toggle {
+  padding-left: 7px;
+}
+
+[data-theme='arasaka'] .thinking-body-wrap {
+  margin-left: 11.5px;
+}
+
+[data-theme='arasaka'] .tui-activity-row {
+  padding-left: 7px;
+}
+
 [data-theme='arasaka'] .turn-process-items .tui-tool {
   margin-left: 0;
 }

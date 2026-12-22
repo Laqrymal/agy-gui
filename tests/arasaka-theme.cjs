@@ -81,17 +81,28 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
     const dots = document.querySelector('.tty-blossom-spinner .arasaka-dots-spinner');
     const blossom = document.querySelector('.tty-blossom-spinner .blossom-glyph');
     const activeRow = document.querySelector('.session-item[data-active="true"]');
+    const spinner = document.querySelector('.tui-activity-row .tty-blossom-spinner');
+    const userLeft = document.querySelector('.tui-user-turn')?.getBoundingClientRect().left;
+    const spinnerRailDelta =
+      spinner && userLeft !== undefined
+        ? Math.abs(spinner.getBoundingClientRect().left + spinner.getBoundingClientRect().width / 2 - (userLeft + 1))
+        : null;
     return {
       dotsDisplay: dots ? getComputedStyle(dots).display : null,
       dotCount: dots ? dots.querySelectorAll('circle').length : 0,
       blossomDisplay: blossom ? getComputedStyle(blossom).display : null,
       activeClipPath: activeRow ? getComputedStyle(activeRow).clipPath : 'none',
+      spinnerRailDelta,
     };
   });
   assert.notEqual(spinnerCheck.dotsDisplay, 'none', 'ARASAKA should render the 6-dot Braille spinner');
   assert.equal(spinnerCheck.dotCount, 6, 'ARASAKA spinner should have 6 dots in a 2x3 rectangle');
   assert.equal(spinnerCheck.blossomDisplay, 'none', 'ARASAKA should hide the blossom wheel');
   assert.equal(spinnerCheck.activeClipPath, 'none', 'Active session row must not clip-path its RUN/ASK badges');
+  assert.ok(
+    spinnerCheck.spinnerRailDelta !== null && spinnerCheck.spinnerRailDelta < 0.5,
+    `Active spinner must align with the 14px rail (delta=${spinnerCheck.spinnerRailDelta})`
+  );
   await update({
     sessionUpdate: 'tool_call',
     toolCallId: 'tc_ar_1',
@@ -142,11 +153,12 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   const gaugeRect = await page.locator('.arasaka-gauge-btn[data-meter="ctx"] .arasaka-gauge-fill').boundingBox();
   assert.ok(gaugeRect && gaugeRect.width > 10 && gaugeRect.height >= 2, 'ARASAKA gauge fill must render with non-zero dimensions');
   // Verify the vertical crimson trace line is centered under the assistant diamond
-  // and aligned with the user message banner's 2px crimson left border.
+  // and aligned with the user message banner's 2px crimson left border and turn-process chevron.
   const railDelta = await page.evaluate(() => {
     const turn = document.querySelector('.tui-assistant-turn');
     const bullet = turn?.querySelector('.assistant-bullet');
     const user = document.querySelector('.tui-user-turn');
+    const tpChevron = document.querySelector('.turn-process-chevron');
     if (!turn || !bullet || !user) return null;
     const turnRect = turn.getBoundingClientRect();
     const bulletRect = bullet.getBoundingClientRect();
@@ -154,13 +166,18 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
     const bulletCenterX = bulletRect.left + bulletRect.width / 2 - turnRect.left;
     const beforeLeft = parseFloat(getComputedStyle(turn, '::before').left);
     const userBorderCenterX = userRect.left + 1 - turnRect.left;
+    const tpDelta = tpChevron
+      ? Math.abs(tpChevron.getBoundingClientRect().left + tpChevron.getBoundingClientRect().width / 2 - turnRect.left - bulletCenterX)
+      : 0;
     return {
       rail: Math.abs(bulletCenterX - beforeLeft),
       userBorder: Math.abs(bulletCenterX - userBorderCenterX),
+      tpDelta,
     };
   });
   assert.ok(railDelta !== null && railDelta.rail < 0.25, `Vertical rail must align with diamond center (delta=${railDelta?.rail})`);
   assert.ok(railDelta !== null && railDelta.userBorder < 0.5, `User message red border must align with diamond/rail center (delta=${railDelta?.userBorder})`);
+  assert.ok(railDelta !== null && railDelta.tpDelta < 0.5, `Turn-process chevron must align with diamond/rail center (delta=${railDelta?.tpDelta})`);
 
   // Verify user text, input box, and assistant replies obey --font-size-base
   const fontSizes = await page.evaluate(() => {
