@@ -35,6 +35,17 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   });
   assert.equal(inspectorWatermark, 'none', 'ARASAKA right HUD should not render Chinese watermark text');
   assert.equal((await page.locator('.dock-caret-glyph').innerText()).trim(), '//');
+  assert.equal(await page.locator('.arasaka-braille-logo').count(), 1, 'ARASAKA welcome banner should render the official Braille logo');
+  const logoFit = await page.evaluate(() => {
+    const logo = document.querySelector('.arasaka-braille-logo');
+    const row = document.querySelector('.welcome-ascii-row');
+    return {
+      text: logo?.textContent || '',
+      fits: logo && row ? logo.scrollWidth <= row.clientWidth + 1 : false,
+    };
+  });
+  assert.ok(logoFit.text.includes('⣿') && !logoFit.text.includes('▄▄▄'), 'ARASAKA should replace pixel AGY with the Braille Arasaka logo');
+  assert.ok(logoFit.fits, 'ARASAKA Braille logo should fit inside the welcome banner without horizontal overflow');
   assert.ok(
     (await page.locator('.arasaka-stage-caption').innerText()).toLowerCase().includes('01/12'),
     'ARASAKA welcome screen should show the 12-stage Arasaka ASCII deck'
@@ -205,5 +216,6 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   assert.equal(await page.locator('.arasaka-spine').count(), 0);
   assert.equal(await page.locator('.arasaka-horizon').count(), 0);
   assert.equal(await page.locator('.arasaka-gemini-backdrop').count(), 0);
+  assert.equal(await page.locator('.arasaka-braille-logo').count(), 0);
   assert.equal((await page.locator('.dock-caret-glyph').innerText()).trim(), '❯');
 });

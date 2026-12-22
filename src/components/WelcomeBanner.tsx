@@ -23,6 +23,17 @@ const ASCII_MARK = [
   '█   █  ▀▄▄▄▀    █  ',
 ].join('\n');
 
+// Official Cyberpunk 2077 Arasaka emblem + wordmark reshaped into 96×7 Braille dot-matrix.
+const ARASAKA_BRAILLE_MARK = [
+  '  ⣤⠾⠛⠛⠻⢶⣄    ⢀⣴⣾⣿⣿⣿⣷⣄   ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧⡀  ⢀⣤⣶⣿⣿⣿⣿⣦⡀       ⣿⣿⣿⣿⣧⡀    ⣠⣶⣿⣿⣿⣿⣦⣄  ⢸⣿⣿⣷ ⢀⣴⣿⣿⣿⣿⠏⣠⣴⣾⣿⣿⣿⣶⣄  ',
+  '⢀⡾⠁ ⣴⣶⣆ ⠙⣧  ⣴⣿⣿⣿⡿⠿⣿⣿⣿⣿⣦⡀⣿⣿⣿⠿⠿⠿⠿⠿⣿⣿⣿⣧ ⢠⣿⣿⣿⡿⠿⢿⣿⣿⣿⣦⡀⢀⣀⣀⣀⣀⡿⣿⣿⣿⣿⡧  ⢀⣾⣿⣿⣿⠿⢿⣿⣿⣿⣷⣄⢸⣿⣿⣿⣶⣿⣿⣿⡿⠋ ⣼⣿⣿⣿⠿⠿⣿⣿⣿⣷⣄',
+  '⣾⢡⣴⣤⣿⣿⣿⣴⣦⡸⡇⢰⣿⣿⡿⠁  ⠈⠛⣿⣿⣿⡇⣿⣿⣿     ⠘⣿⣿⣿⢀⣿⣿⣿⠋   ⠙⢿⣿⣿⡇⠈⠻⣿⣿⣿⣿⣦⡀     ⣼⣿⣿⡟⠁  ⠈⠻⣿⣿⣿⢸⣿⣿⣿⣿⣿⠟⠋  ⣸⣿⣿⡟⠁  ⠈⠻⣿⣿⣿',
+  '⣿⢺⣿⣿⡇⣿⢸⣿⣿⡇⣿⢸⣿⣿⡇     ⣿⣿⡿⠇⣿⣿⣿⣦⡀    ⠉⠉⠉⢸⣿⣿⣿     ⢸⣿⣿⠇⢀⣀⣀⡙⢿⣿⣿⣿⣶⣄   ⣿⣿⣿      ⣿⣿⡿⠸⣿⣿⣿⣿⡁    ⣿⣿⣿      ⣿⣿⡿',
+  '⢿⡀⠉⠉⢻⣿⠟⠉⠉⢰⡇⠸⣿⣿⣷⡀    ⣿⣿⣷⡄⣾⣿⣿⣿⣿⣦⣄     ⠈⣿⣿⣿⣄    ⢸⣿⣿⡆⢸⣿⣿⣇ ⠙⠻⣿⣿⣿⣷⣄ ⢻⣿⣿⣧⡀    ⣿⣿⣷⢠⣾⣿⣿⣿⣿⣦⣄  ⢹⣿⣿⣧⡀    ⣿⣿⣷',
+  '⠈⢷⡀  ⣿  ⣠⡟  ⠹⣿⣿⣿⣷⣶⣿⣆⢿⣿⣿⡇⣿⣿⣿⠿⣿⣿⣿⣷⣄    ⠘⢿⣿⣿⣷⣶⣾⣧⢸⣿⣿⡇⢸⣿⣿⣿⣷⣶⣶⣾⣿⣿⣿⣿⡇⠈⢿⣿⣿⣿⣶⣶⣷⡀⣿⣿⣿⢸⣿⣿⣿⠿⣿⣿⣿⣷⣄ ⢻⣿⣿⣿⣶⣶⣿⡄⣿⣿⣿',
+  '  ⠙⠷⣦⣭⣴⠾⠋    ⠈⠻⢿⣿⣿⣿⠿⢿⣿⣿⡇    ⠈⠻⣿⣿⣿⣿⣦⡀  ⠈⠛⠿⣿⣿⣿⡿⢿⣿⣿⡇ ⠹⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇  ⠙⠻⢿⣿⣿⣿⠿⣿⣿⣿     ⠈⠻⣿⣿⣿⣿⣆⠙⠻⢿⣿⣿⣿⠿⣿⣿⣿',
+].join('\n');
+
 export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   theme = 'obsidian-amber',
   acpReady,
@@ -89,8 +100,11 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   return (
     <section className="tui-welcome-box tty-entry" aria-label="Terminal session banner">
       <div className="welcome-ascii-row">
-        <pre className="ascii-logo-block" aria-hidden="true">
-          {ASCII_MARK}
+        <pre
+          className={`ascii-logo-block${isArasaka ? ' arasaka-braille-logo' : ''}`}
+          aria-hidden="true"
+        >
+          {isArasaka ? ARASAKA_BRAILLE_MARK : ASCII_MARK}
         </pre>
 
         <div className="welcome-meta-grid">

@@ -557,8 +557,12 @@
 }
 
 [data-theme='arasaka'] .welcome-ascii-row {
+  container-type: inline-size;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
   border-bottom: 1px solid #1a1a1a;
-  padding-bottom: 18px;
+  padding-bottom: 16px;
   position: relative;
 }
 
@@ -573,8 +577,24 @@
 }
 
 [data-theme='arasaka'] .welcome-ascii-row .ascii-logo-block {
-  color: #c41b2b;
-  text-shadow: 0 0 12px rgba(158, 14, 28, 0.55);
+  color: #e22234;
+  text-shadow: 0 0 10px rgba(184, 24, 39, 0.48);
+}
+
+[data-theme='arasaka'] .welcome-ascii-row .arasaka-braille-logo {
+  font-size: clamp(5.8px, 1.62cqw, 10.6px);
+  line-height: 1.0;
+  letter-spacing: 0;
+  padding: 2px 0 4px;
+  width: 100%;
+  overflow: hidden;
+}
+
+[data-theme='arasaka'] .welcome-ascii-row .welcome-meta-grid {
+  width: 100%;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid #161616;
 }
 
 [data-theme='arasaka'] .welcome-actions {
