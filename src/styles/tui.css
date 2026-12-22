@@ -329,10 +329,10 @@ textarea:focus-visible {
 }
 
 /* --------------------------------------------------------------------------
-   Flat Split Sidebar (238px — CRT bulkhead aperture fold/unfold)
+   Flat Split Sidebar (204px — CRT bulkhead aperture fold/unfold)
    -------------------------------------------------------------------------- */
 .tui-sidebar {
-  --sidebar-w: var(--sidebar-custom-w, 238px);
+  --sidebar-w: var(--sidebar-custom-w, 204px);
   width: var(--sidebar-w);
   flex-shrink: 0;
   display: flex;
@@ -4824,7 +4824,7 @@ textarea:focus-visible {
    Right Split Observatory & Inspector (CRT bulkhead aperture fold/unfold)
    -------------------------------------------------------------------------- */
 .tui-inspector {
-  --inspector-w: var(--inspector-custom-w, 318px);
+  --inspector-w: var(--inspector-custom-w, 268px);
   width: var(--inspector-w);
   flex-shrink: 0;
   display: flex;
@@ -5080,6 +5080,7 @@ textarea:focus-visible {
 /* Open borderless physics observatory — compact upper stage */
 .observatory-open {
   /* Let the scan beam reach the panel edges without enlarging its scroll area. */
+  container-type: inline-size;
   margin-inline: calc(-1 * var(--scope-gutter));
   overflow: clip;
   flex: 0 0 auto;
@@ -5152,7 +5153,7 @@ textarea:focus-visible {
 .sculpture-pre {
   margin: 0;
   font-family: var(--font-code);
-  font-size: 11px;
+  font-size: clamp(7.5px, 3.6cqw, 11px);
   line-height: 1.24;
   letter-spacing: 0.02em;
   color: var(--accent);
@@ -7641,7 +7642,7 @@ button.quiet-link[data-open='true']::after {
     bottom: 6px;
     left: 6px;
     z-index: 50;
-    --sidebar-w: min(var(--sidebar-custom-w, 238px), calc(100vw - 12px));
+    --sidebar-w: min(var(--sidebar-custom-w, 204px), calc(100vw - 12px));
     border: 1px solid var(--border-default);
   }
 
@@ -7651,7 +7652,7 @@ button.quiet-link[data-open='true']::after {
     bottom: 6px;
     right: 6px;
     z-index: 50;
-    --inspector-w: min(var(--inspector-custom-w, 318px), calc(100vw - 12px));
+    --inspector-w: min(var(--inspector-custom-w, 268px), calc(100vw - 12px));
     border: 1px solid var(--border-default);
   }
 

@@ -289,8 +289,8 @@
   /* Strictly 0px terminal cell geometry */
   --radius-cell: 0px;
 
-  --sidebar-width: 268px;
-  --inspector-width: 452px;
+  --sidebar-width: 204px;
+  --inspector-width: 268px;
   --topbar-height: 34px;
   --tmuxbar-height: 26px;
   --active-mode-color: var(--fg-muted);

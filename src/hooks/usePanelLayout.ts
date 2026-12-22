@@ -11,8 +11,8 @@ export interface PanelLayout {
 }
 
 export const PANEL_LIMITS = {
-  sidebar: { min: 180, max: 480, default: 238 },
-  inspector: { min: 240, max: 720, default: 318 },
+  sidebar: { min: 180, max: 480, default: 204 },
+  inspector: { min: 240, max: 720, default: 268 },
   workspaces: { min: 48, max: 440, default: 152 },
   standalone: { min: 72, max: 460 },
   composer: { min: 24, max: 440, snapAutoBelow: 34 },

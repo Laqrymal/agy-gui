@@ -58,6 +58,8 @@ test('all panel boundaries resize smoothly by dragging, persist across reload, a
 
   const initialSidebarW = Math.round((await sidebar.boundingBox()).width);
   const initialInspectorW = Math.round((await inspector.boundingBox()).width);
+  assert.equal(initialSidebarW, 204, 'Default global left sidebar width should be 204px');
+  assert.equal(initialInspectorW, 268, 'Default global right inspector width should be 268px');
   const initialStandaloneH = Math.round((await standalonePane.boundingBox()).height);
   const initialComposerH = Math.round((await textarea.boundingBox()).height);
 
