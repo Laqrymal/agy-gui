@@ -59,6 +59,21 @@ test('text color and opacity preview live, restore from saved settings, and rese
   await page.getByRole('button', { name: 'Reset text appearance' }).click();
   assert.equal(await opacity.inputValue(), '100');
   assert.deepEqual(await colorOf(text), defaultColor);
+
+  // Light custom text color on dark themes must automatically fall back to crisp dark ink on paper
+  // and return cleanly when switching back to a dark theme (without manual resets).
+  await picker.fill('#e8e8e8');
+  assert.deepEqual(await colorOf(text), [232, 232, 232, 255]);
   await page.getByRole('button', { name: 'paper', exact: true }).click();
   assert.deepEqual(await colorOf(text), [20, 22, 26, 255]);
+  assert.match(await page.locator('.settings-text-value').first().innerText(), /auto/i);
+  await page.getByRole('button', { name: 'arasaka', exact: true }).click();
+  assert.deepEqual(await colorOf(text), [232, 232, 232, 255]);
+
+  // And vice versa: dark custom color on paper falls back cleanly on dark themes.
+  await page.getByRole('button', { name: 'paper', exact: true }).click();
+  await picker.fill('#1a1d24');
+  assert.deepEqual(await colorOf(text), [26, 29, 36, 255]);
+  await page.getByRole('button', { name: 'arasaka', exact: true }).click();
+  assert.deepEqual(await colorOf(text), [239, 239, 239, 255]);
 });

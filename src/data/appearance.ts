@@ -14,6 +14,43 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   conversationWidth: 'full', crtEnabled: true, fxLevel: 'full',
 };
 
+const THEME_CANVAS_HEX: Record<ThemeId, string> = {
+  'obsidian-amber': '#08090c',
+  'chalkboard-light': '#f2efe7',
+  arasaka: '#050505',
+};
+
+const MIN_TEXT_CONTRAST = 3.0;
+
+function relativeLuminance(hex: string): number {
+  const value = hex.replace('#', '');
+  const toLinear = (offset: number) => {
+    const s = parseInt(value.slice(offset, offset + 2), 16) / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(0) + 0.7152 * toLinear(2) + 0.0722 * toLinear(4);
+}
+
+export function contrastRatio(fgHex: string, bgHex: string): number {
+  const l1 = relativeLuminance(fgHex);
+  const l2 = relativeLuminance(bgHex);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Keeps a saved custom text color active only on themes where it has readable
+ * contrast; otherwise falls back to the active theme's built-in ink without
+ * erasing the user's saved color preference.
+ */
+export function resolveTextColorForTheme(textColor: string | null, theme: ThemeId): string | null {
+  if (!textColor) return null;
+  const bg = THEME_CANVAS_HEX[theme];
+  if (!bg) return textColor;
+  return contrastRatio(textColor, bg) >= MIN_TEXT_CONTRAST ? textColor : null;
+}
+
 export function windowLayers(interfaceOpacity: number, backdropBlur: number) {
   const surface = interfaceOpacity / 100;
   // The native window contains the UI plus the frosted share of the backdrop.

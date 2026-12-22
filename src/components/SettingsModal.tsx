@@ -3,7 +3,7 @@ import { usePresence } from '../hooks/usePresence';
 import { PaneLock, type FxLevel } from './AmbientFx';
 import { EffortSlider } from './EffortSlider';
 import { DecodeText } from './TerminalWidgets';
-import { DEFAULT_APPEARANCE, MIN_INTERFACE_OPACITY, MIN_TEXT_OPACITY } from '../data/appearance';
+import { DEFAULT_APPEARANCE, MIN_INTERFACE_OPACITY, MIN_TEXT_OPACITY, resolveTextColorForTheme } from '../data/appearance';
 import type {
   AgySettingsData,
   AppearancePreferences,
@@ -1186,14 +1186,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="settings-row-desc">Chat and interface text. Accent colors stay unchanged.</div>
                     </div>
                     <div className="settings-text-control">
-                      <span className="settings-text-value">{textColor?.toUpperCase() ?? 'theme default'}</span>
-                      <input
-                        id="settings-text-color"
-                        type="color"
-                        className="settings-color-picker"
-                        value={textColor ?? themeTextColor}
-                        onChange={(e) => onChangeAppearance({ textColor: e.currentTarget.value })}
-                      />
+                      {(() => {
+                        const effective = resolveTextColorForTheme(textColor, theme);
+                        const autoFallback = Boolean(textColor && !effective);
+                        return (
+                          <>
+                            <span className="settings-text-value">
+                              {autoFallback
+                                ? `${textColor!.toUpperCase()} (auto)`
+                                : textColor?.toUpperCase() ?? 'theme default'}
+                            </span>
+                            <input
+                              id="settings-text-color"
+                              type="color"
+                              className="settings-color-picker"
+                              value={effective ?? themeTextColor}
+                              title={
+                                autoFallback
+                                  ? 'Saved color has low contrast on this theme — using theme default automatically'
+                                  : undefined
+                              }
+                              onChange={(e) => onChangeAppearance({ textColor: e.currentTarget.value })}
+                            />
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
 

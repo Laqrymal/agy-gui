@@ -27,7 +27,7 @@ import { clampValue, PANEL_LIMITS, usePanelLayout } from './hooks/usePanelLayout
 import { useSidebarMotion } from './hooks/useSidebarMotion';
 import { useTokenRate } from './hooks/useTokenRate';
 import { useAppearance } from './hooks/useAppearance';
-import { DEFAULT_APPEARANCE, THEMES, windowLayers } from './data/appearance';
+import { DEFAULT_APPEARANCE, resolveTextColorForTheme, THEMES, windowLayers } from './data/appearance';
 import {
   isStandaloneWorkspacePath,
   mergeSessionOrder,
@@ -521,12 +521,17 @@ export const App: React.FC = () => {
     style.setProperty('--font-size-base', String(fontSize) + 'px');
   }, [textFont, codeFont, fontSize]);
 
+  const effectiveTextColor = useMemo(
+    () => resolveTextColorForTheme(textColor, theme),
+    [textColor, theme]
+  );
+
   useEffect(() => {
     const { style } = document.documentElement;
-    if (textColor) style.setProperty('--custom-text-color', textColor);
+    if (effectiveTextColor) style.setProperty('--custom-text-color', effectiveTextColor);
     else style.removeProperty('--custom-text-color');
     style.setProperty('--custom-text-opacity', `${textOpacity}%`);
-  }, [textColor, textOpacity]);
+  }, [effectiveTextColor, textOpacity]);
 
   const { interfaceOpacity, backdropBlur } = appearance;
   useEffect(() => {
