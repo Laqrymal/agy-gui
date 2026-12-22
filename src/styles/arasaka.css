@@ -1129,21 +1129,22 @@
   font-weight: 800;
 }
 
-/* Live shaded block/ASCII Arasaka animations — no scan line */
+/* Live Bayer-dithered Braille dot-matrix Arasaka animations — no scan line */
 [data-theme='arasaka'] .observatory-open {
   border: none;
   background: transparent;
 }
 
 [data-theme='arasaka'] .sculpture-pre {
-  color: #d42032;
-  line-height: 1.12;
+  color: #e42436;
+  font-size: 11.4px;
+  line-height: 1.04;
   letter-spacing: 0.01em;
-  text-shadow: 0 0 6px rgba(184, 24, 39, 0.44);
+  text-shadow: 0 0 6px rgba(184, 24, 39, 0.48);
 }
 
 [data-theme='arasaka'] .sculpture-row[data-lit='base'] {
-  color: #d42032;
+  color: #e42436;
   opacity: 0.96;
 }
 
