@@ -1,588 +1,576 @@
+/* ==========================================================================
+   ARASAKA // 12 Widescreen Braille Dot-Matrix Welcome Stage Animations
+   4x4 Bayer ordered-dithered sub-pixel buffers (136x52) matching the exact
+   68x13 WelcomeStage contract — harmonized with the official Arasaka Braille
+   welcome logo, right-panel Braille deck, and dot-matrix Gemini portrait.
+   ========================================================================== */
+
 import { STAGE_COLS, STAGE_ROWS, type CellTone, type StageLine, type WelcomeStage } from './welcomeStages';
 
-function makeCanvas(): { grid: string[][]; tones: CellTone[][] } {
+const PX_W = STAGE_COLS * 2; // 136
+const PX_H = STAGE_ROWS * 4; // 52
+const CX = PX_W / 2;
+const CY = PX_H / 2;
+
+const BRAILLE_BIT: number[][] = [
+  [0x01, 0x08],
+  [0x02, 0x10],
+  [0x04, 0x20],
+  [0x40, 0x80],
+];
+
+const BAYER4: number[][] = [
+  [0 / 16, 8 / 16, 2 / 16, 10 / 16],
+  [12 / 16, 4 / 16, 14 / 16, 6 / 16],
+  [3 / 16, 11 / 16, 1 / 16, 9 / 16],
+  [15 / 16, 7 / 16, 13 / 16, 5 / 16],
+];
+
+// Gentle X aspect match in Maple Mono at line-height 1.04 so circles stay true 1:1.
+const SUB_X_SCALE = 0.88;
+
+interface StageBuf {
+  lum: Float32Array;
+  z: Float32Array;
+  tone: CellTone[];
+  overlay: Map<string, { ch: string; tone: CellTone }>;
+}
+
+function makeBuf(): StageBuf {
   return {
-    grid: Array.from({ length: STAGE_ROWS }, () => new Array<string>(STAGE_COLS).fill(' ')),
-    tones: Array.from({ length: STAGE_ROWS }, () => new Array<CellTone>(STAGE_COLS).fill('dim')),
+    lum: new Float32Array(PX_W * PX_H),
+    z: new Float32Array(PX_W * PX_H).fill(-1e9),
+    tone: new Array<CellTone>(PX_W * PX_H).fill('amber'),
+    overlay: new Map(),
   };
 }
 
-function packLine(chars: string[], tones: CellTone[]): StageLine {
-  const segments: Array<{ text: string; tone: CellTone }> = [];
-  let curTone = tones[0] ?? 'dim';
-  let curText = '';
-  for (let i = 0; i < chars.length; i++) {
-    if (tones[i] === curTone) {
-      curText += chars[i];
-    } else {
-      if (curText) segments.push({ text: curText, tone: curTone });
-      curTone = tones[i];
-      curText = chars[i];
-    }
-  }
-  if (curText) segments.push({ text: curText, tone: curTone });
-  return { segments };
-}
-
-function packCanvas(grid: string[][], tones: CellTone[][]): StageLine[] {
-  return grid.map((row, r) => packLine(row, tones[r]));
-}
-
-function plot(
-  grid: string[][],
-  tones: CellTone[][],
-  col: number,
-  row: number,
-  ch: string,
-  tone: CellTone,
-): void {
-  const c = Math.round(col);
-  const r = Math.round(row);
-  if (r < 0 || r >= STAGE_ROWS || c < 0 || c >= STAGE_COLS) return;
-  grid[r][c] = ch;
-  tones[r][c] = tone;
-}
-
-function writeText(
-  grid: string[][],
-  tones: CellTone[][],
-  col: number,
-  row: number,
-  text: string,
-  tone: CellTone,
-): void {
-  for (let i = 0; i < text.length; i++) {
-    plot(grid, tones, col + i, row, text[i], tone);
+function setSub(b: StageBuf, x: number, y: number, lum: number, z = 0, tone: CellTone = 'amber'): void {
+  const ix = Math.round(x);
+  const iy = Math.round(y);
+  if (ix < 0 || ix >= PX_W || iy < 0 || iy >= PX_H) return;
+  const i = iy * PX_W + ix;
+  if (z >= b.z[i]) {
+    b.z[i] = z;
+    b.lum[i] = Math.max(0, Math.min(1, lum));
+    b.tone[i] = tone;
   }
 }
 
-function drawSeg(
-  grid: string[][],
-  tones: CellTone[][],
+function maxSub(b: StageBuf, x: number, y: number, lum: number, tone?: CellTone): void {
+  const ix = Math.round(x);
+  const iy = Math.round(y);
+  if (ix < 0 || ix >= PX_W || iy < 0 || iy >= PX_H) return;
+  const i = iy * PX_W + ix;
+  if (lum > b.lum[i]) {
+    b.lum[i] = Math.min(1, lum);
+    if (tone) b.tone[i] = tone;
+  }
+}
+
+function drawSegSub(
+  b: StageBuf,
   x0: number,
   y0: number,
   x1: number,
   y1: number,
-  ch: string,
-  tone: CellTone,
+  lum = 1,
+  thick = 0,
+  tone: CellTone = 'amber',
 ): void {
-  const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-  if (steps < 0.5) {
-    plot(grid, tones, x0, y0, ch, tone);
-    return;
-  }
+  const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.4));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    plot(grid, tones, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, ch, tone);
-  }
-}
-
-// 01 · Arasaka Mon Crest — Iconic 3-node corporate tree with crimson scan sweep
-function renderArasakaCrest(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const cx = 34;
-  const scanX = ((tick * 1.4) % (STAGE_COLS + 12)) - 6;
-
-  // Quiet tactical grid backdrop
-  for (let r = 0; r < STAGE_ROWS; r++) {
-    for (let c = 0; c < STAGE_COLS; c++) {
-      if (r % 3 === 1 && c % 8 === 2) {
-        plot(grid, tones, c, r, '·', 'dim');
-      }
-      if (Math.abs(c - scanX) < 1.2 && r >= 1 && r <= STAGE_ROWS - 2) {
-        plot(grid, tones, c, r, '│', 'dim');
+    const x = x0 + (x1 - x0) * t;
+    const y = y0 + (y1 - y0) * t;
+    for (let dy = -thick; dy <= thick; dy++) {
+      for (let dx = -thick; dx <= thick; dx++) {
+        maxSub(b, x + dx, y + dy, lum, tone);
       }
     }
   }
-
-  // Three corporate nodes (top, left, right)
-  const nodes: Array<[number, number, number]> = [
-    [cx, 2.4, 2.5],
-    [cx - 8.5, 5.2, 2.3],
-    [cx + 8.5, 5.2, 2.3],
-  ];
-
-  // Trunk and branches
-  drawSeg(grid, tones, cx, 4, cx, 10, '█', 'amber');
-  drawSeg(grid, tones, cx - 1, 4, cx - 1, 10, '▓', 'amber');
-  drawSeg(grid, tones, cx + 1, 4, cx + 1, 10, '▓', 'amber');
-  drawSeg(grid, tones, cx, 7, cx - 7, 5.5, '▓', 'amber');
-  drawSeg(grid, tones, cx, 7, cx + 7, 5.5, '▓', 'amber');
-  drawSeg(grid, tones, cx - 7, 10, cx + 7, 10, '▀', 'amber');
-
-  for (const [nx, ny, rad] of nodes) {
-    for (let r = 0; r < STAGE_ROWS; r++) {
-      for (let c = 0; c < STAGE_COLS; c++) {
-        const dx = (c - nx) / 1.95;
-        const dy = r - ny;
-        const d = Math.hypot(dx, dy);
-        if (d <= rad * 0.72) {
-          const hit = Math.abs(c - scanX) < 3.5;
-          plot(grid, tones, c, r, hit ? '█' : '▓', hit ? 'cyan' : 'amber');
-        } else if (d <= rad) {
-          plot(grid, tones, c, r, '▒', 'amber');
-        }
-      }
-    }
-  }
-
-  // Side corporate brackets & labels
-  writeText(grid, tones, 6, 5, '┌─ ARASAKA', 'dim');
-  writeText(grid, tones, 6, 6, '│  MON // 01', 'amber');
-  writeText(grid, tones, 6, 7, '└──────────', 'dim');
-  writeText(grid, tones, 50, 5, 'SECURED ─┐', 'dim');
-  writeText(grid, tones, 50, 6, 'ARASAKA  │', 'cyan');
-  writeText(grid, tones, 50, 7, '─────────┘', 'dim');
-  writeText(grid, tones, cx - 9, 12, 'A R A S A K A   C O R P', 'dim');
-  return packCanvas(grid, tones);
 }
 
-// 02 · Relic 2.0 Biochip — Animated circuit pulses converging into the biochip core
-function renderRelicBiochip(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const cx = 34;
-  const cy = 6;
-
-  // Circuit trace paths feeding the Relic die
-  const rows = [2, 4, 6, 8, 10];
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    for (let c = 4; c <= 22; c++) {
-      plot(grid, tones, c, r, '─', 'dim');
-    }
-    for (let c = 46; c <= 63; c++) {
-      plot(grid, tones, c, r, '─', 'dim');
-    }
-    // Travelling signal pulses into the chip
-    const pLeft = 4 + ((tick * 2 + i * 5) % 19);
-    const pRight = 63 - ((tick * 2 + i * 4) % 18);
-    plot(grid, tones, pLeft, r, '━', 'amber');
-    plot(grid, tones, pLeft + 1, r, '▸', 'cyan');
-    plot(grid, tones, pRight, r, '━', 'amber');
-    plot(grid, tones, pRight - 1, r, '◂', 'cyan');
-  }
-
-  // Relic chip casing (double-walled corporate hardware)
-  for (let c = 23; c <= 45; c++) {
-    plot(grid, tones, c, 1, c === 23 ? '╔' : c === 45 ? '╗' : '═', 'cyan');
-    plot(grid, tones, c, 11, c === 23 ? '╚' : c === 45 ? '╝' : '═', 'cyan');
-  }
-  for (let r = 2; r <= 10; r++) {
-    plot(grid, tones, 23, r, '║', 'cyan');
-    plot(grid, tones, 45, r, '║', 'cyan');
-    // Contact pins
-    if (r % 2 === 0) {
-      plot(grid, tones, 22, r, '╡', 'amber');
-      plot(grid, tones, 46, r, '╞', 'amber');
+function writeText(b: StageBuf, col: number, row: number, text: string, tone: CellTone = 'dim'): void {
+  for (let i = 0; i < text.length; i++) {
+    const c = col + i;
+    if (row >= 0 && row < STAGE_ROWS && c >= 0 && c < STAGE_COLS) {
+      b.overlay.set(`${row},${c}`, { ch: text[i], tone });
     }
   }
-
-  // Pulsing internal engram core
-  const pulse = Math.sin(tick * 0.25);
-  for (let r = 3; r <= 9; r++) {
-    for (let c = 26; c <= 42; c++) {
-      if ((r + c) % 4 === 0) plot(grid, tones, c, r, '░', 'dim');
-    }
-  }
-  writeText(grid, tones, cx - 5, cy - 2, '┌─────────┐', 'amber');
-  writeText(grid, tones, cx - 5, cy - 1, '│ RELIC 2 │', pulse > 0 ? 'cyan' : 'amber');
-  writeText(grid, tones, cx - 5, cy, '│ ▓▓▓▓▓▓▓ │', 'amber');
-  writeText(grid, tones, cx - 5, cy + 1, '│ BIOCHIP │', 'cyan');
-  writeText(grid, tones, cx - 5, cy + 2, '└─────────┘', 'amber');
-
-  const syncPct = 94 + Math.round(Math.sin(tick * 0.18) * 5);
-  writeText(grid, tones, 25, 12, `ENGRAM INTEGRITY · ${syncPct}%`, 'dim');
-  return packCanvas(grid, tones);
 }
 
-// 03 · Arasaka Tower — Night City monolith skyline with aviation beacon & rain
-function renderArasakaTower(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
+type Vec3 = [number, number, number];
 
-  // Diagonal Night City rain streaks
-  for (let i = 0; i < 24; i++) {
-    const c = (i * 11 + tick * 2) % STAGE_COLS;
-    const r = (i * 7 + tick) % (STAGE_ROWS - 1);
-    plot(grid, tones, c, r, '╲', 'dim');
+function rot3(p: Vec3, ax: number, ay: number, az = 0): Vec3 {
+  let [x, y, z] = p;
+  const cx = Math.cos(ax), sx = Math.sin(ax);
+  const y1 = y * cx - z * sx;
+  const z1 = y * sx + z * cx;
+  y = y1;
+  z = z1;
+  const cy = Math.cos(ay), sy = Math.sin(ay);
+  const x2 = x * cy + z * sy;
+  const z2 = -x * sy + z * cy;
+  x = x2;
+  z = z2;
+  if (az !== 0) {
+    const cz = Math.cos(az), sz = Math.sin(az);
+    const x3 = x * cz - y * sz;
+    const y3 = x * sz + y * cz;
+    x = x3;
+    y = y3;
   }
-
-  // Neighboring Night City megabuildings
-  const skyline: Array<[number, number, number]> = [
-    [4, 12, 7],
-    [13, 21, 5],
-    [47, 55, 6],
-    [57, 64, 8],
-  ];
-  for (const [x0, x1, top] of skyline) {
-    for (let r = top; r < STAGE_ROWS; r++) {
-      for (let c = x0; c <= x1; c++) {
-        const edge = c === x0 || c === x1 || r === top;
-        plot(grid, tones, c, r, edge ? '│' : (r + c) % 3 === 0 ? '·' : ' ', 'dim');
-      }
-    }
-  }
-
-  // Central brutalist stepped Arasaka Tower
-  for (let r = 2; r < STAGE_ROWS; r++) {
-    const half = r < 4 ? 5 : r < 7 ? 7 : 10;
-    for (let c = 34 - half; c <= 34 + half; c++) {
-      const isEdge = c === 34 - half || c === 34 + half;
-      const isBand = r === 4 || r === 7;
-      if (isEdge) {
-        plot(grid, tones, c, r, '█', 'amber');
-      } else if (isBand) {
-        plot(grid, tones, c, r, '▀', 'cyan');
-      } else if (c === 34) {
-        plot(grid, tones, c, r, '┃', 'amber');
-      } else if ((r + c + Math.floor(tick / 4)) % 5 === 0) {
-        plot(grid, tones, c, r, '▪', 'cyan');
-      } else {
-        plot(grid, tones, c, r, '░', 'dim');
-      }
-    }
-  }
-
-  // Spire & sweeping crimson aviation beacon
-  plot(grid, tones, 34, 1, '┃', 'cyan');
-  const beaconOn = tick % 8 < 4;
-  plot(grid, tones, 34, 0, beaconOn ? '◈' : '◇', beaconOn ? 'amber' : 'dim');
-  const beamDir = Math.sin(tick * 0.22);
-  for (let k = 1; k <= 14; k++) {
-    const bx = 34 + beamDir * k * 1.6;
-    const by = 0.5 + k * 0.14;
-    if (k % 2 === 0) plot(grid, tones, bx, by, '─', 'amber');
-  }
-  writeText(grid, tones, 27, 11, ' ARASAKA TOWER ', 'cyan');
-  return packCanvas(grid, tones);
+  return [x, y, z];
 }
 
-// 04 · Blackwall ICE Barrier — Jagged crimson firewall separating subnet from rogue static
-function renderBlackwallIce(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const noiseChars = '░▒▓#/\\×!?;:';
-
-  for (let r = 0; r < STAGE_ROWS; r++) {
-    const wallCol = 34 + Math.round(Math.sin(r * 0.65 + tick * 0.24) * 2.5 + Math.cos(r * 1.3 - tick * 0.17) * 1.4);
-    for (let c = 0; c < STAGE_COLS; c++) {
-      const dist = c - wallCol;
-      if (Math.abs(dist) <= 1) {
-        plot(grid, tones, c, r, dist === 0 ? '█' : '▓', 'amber');
-      } else if (dist === -2 || dist === 2) {
-        plot(grid, tones, c, r, '▒', 'amber');
-      } else if (dist < -2) {
-        // Orderly corporate subnet on left
-        if (r % 2 === 0 && c % 6 === (tick % 6)) {
-          plot(grid, tones, c, r, '─', 'cyan');
-        } else if (r % 3 === 1 && c % 9 === 3) {
-          plot(grid, tones, c, r, '·', 'dim');
-        }
-      } else {
-        // Chaotic rogue Blackwall static on right
-        const h = Math.abs(Math.sin(c * 12.9898 + r * 78.233 + tick * 0.9) * 43758.5453);
-        const frac = h - Math.floor(h);
-        if (frac > 0.78) {
-          const ch = noiseChars[Math.floor(frac * 100) % noiseChars.length];
-          plot(grid, tones, c, r, ch, dist < 9 ? 'amber' : 'dim');
-        }
-      }
-    }
-  }
-  writeText(grid, tones, 4, 1, 'SUBNET // SECURE', 'cyan');
-  writeText(grid, tones, 46, 1, 'BLACKWALL // BREACH', 'amber');
-  writeText(grid, tones, 24, 12, 'ICE PERIMETER · HOLDING', 'dim');
-  return packCanvas(grid, tones);
-}
-
-// 05 · Mikoshi Engram Vault — Rotating nested hexagonal neural chamber
-function renderMikoshiVault(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const cx = 34;
-  const cy = 6;
-  const a1 = tick * 0.09;
-  const a2 = -tick * 0.13;
-
-  const drawPoly = (sides: number, rx: number, ry: number, angle: number, ch: string, tone: CellTone) => {
-    const pts: Array<[number, number]> = [];
-    for (let i = 0; i < sides; i++) {
-      const th = angle + (i / sides) * Math.PI * 2;
-      pts.push([cx + Math.cos(th) * rx, cy + Math.sin(th) * ry]);
-    }
-    for (let i = 0; i < sides; i++) {
-      const [x0, y0] = pts[i];
-      const [x1, y1] = pts[(i + 1) % sides];
-      drawSeg(grid, tones, x0, y0, x1, y1, ch, tone);
-      plot(grid, tones, x0, y0, '◆', tone === 'amber' ? 'cyan' : 'amber');
-    }
-  };
-
-  drawPoly(6, 22, 5.4, a1, '·', 'dim');
-  drawPoly(6, 15, 4.1, a1 + 0.25, '░', 'amber');
-  drawPoly(4, 9, 2.8, a2, '▓', 'cyan');
-  plot(grid, tones, cx, cy, tick % 6 < 3 ? '◈' : '◆', 'amber');
-
-  writeText(grid, tones, 4, 11, 'MIKOSHI // SOUL VAULT', 'dim');
-  writeText(grid, tones, 48, 11, 'ENGRAMS: LOCKED', 'amber');
-  return packCanvas(grid, tones);
-}
-
-// 06 · Breach Protocol Matrix — Cyberpunk 2077 hex grid & active daemon target lock
-function renderBreachMatrix(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const codes = ['1C', '55', 'BD', 'E9', '7A', 'FF'];
-  const activeRow = Math.floor(tick / 6) % 5;
-  const activeCol = Math.floor(tick / 3) % 6;
-
-  writeText(grid, tones, 6, 1, 'CODE MATRIX', 'amber');
-  writeText(grid, tones, 42, 1, 'DAEMON SEQUENCE', 'cyan');
-  for (let c = 6; c <= 36; c++) plot(grid, tones, c, 2, '─', 'dim');
-  for (let c = 42; c <= 62; c++) plot(grid, tones, c, 2, '─', 'dim');
-
-  for (let r = 0; r < 5; r++) {
-    const gy = 4 + r * 1.5;
-    for (let c = 0; c < 6; c++) {
-      const gx = 7 + c * 5;
-      const code = codes[(r * 7 + c * 3 + (r === activeRow && c === activeCol ? Math.floor(tick / 9) : 0)) % codes.length];
-      const isHit = r === activeRow && c === activeCol;
-      const isLine = r === activeRow || c === activeCol;
-      if (isHit) {
-        writeText(grid, tones, gx - 1, Math.round(gy), `[${code}]`, 'amber');
-      } else {
-        writeText(grid, tones, gx, Math.round(gy), code, isLine ? 'cyan' : 'dim');
-      }
-    }
-  }
-
-  // Right side daemon rows
-  const daemons: Array<[string, string]> = [
-    ['ICEPICK', '1C 55 BD'],
-    ['DATAMINE', '55 E9 7A'],
-    ['OPTICS', 'BD FF 1C'],
-  ];
-  daemons.forEach(([name, seq], idx) => {
-    const y = 4 + idx * 2;
-    const locked = idx === Math.floor(tick / 12) % 3;
-    writeText(grid, tones, 42, y, locked ? `▸ ${name}` : `  ${name}`, locked ? 'amber' : 'dim');
-    writeText(grid, tones, 54, y, seq, locked ? 'cyan' : 'dim');
-  });
-
-  const timer = (29.9 - ((tick * 0.13) % 29.0)).toFixed(1);
-  writeText(grid, tones, 42, 11, `BREACH TIME  ${timer}s`, 'amber');
-  return packCanvas(grid, tones);
-}
-
-// 07 · Thermal Katana (Satori) — Sleek diagonal blade with heated crimson edge & sparks
-function renderThermalKatana(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const shimmer = (tick * 2) % 44;
-
-  // Background slash horizon
-  for (let c = 6; c <= 62; c += 2) {
-    plot(grid, tones, c, 10, '╌', 'dim');
-  }
-
-  // Hilt / tsuka on bottom-left
-  for (let i = 0; i < 8; i++) {
-    const x = 10 + i * 1.1;
-    const y = 9.5 - i * 0.25;
-    plot(grid, tones, x, y, i % 2 === 0 ? '▓' : '░', 'dim');
-  }
-  // Tsuba guard
-  plot(grid, tones, 19, 6, '│', 'amber');
-  plot(grid, tones, 19, 7, '█', 'amber');
-  plot(grid, tones, 19, 8, '│', 'amber');
-
-  // Monomolecular steel spine + glowing crimson thermal edge
+function drawQuad3D(
+  b: StageBuf,
+  verts: [Vec3, Vec3, Vec3, Vec3],
+  ax: number,
+  ay: number,
+  az: number,
+  scale: number,
+  lumBase: number,
+  cx = CX,
+  cy = CY,
+): void {
+  const t = verts.map((v) => rot3(v, ax, ay, az));
+  const ux = t[1][0] - t[0][0], uy = t[1][1] - t[0][1], uz = t[1][2] - t[0][2];
+  const vx = t[3][0] - t[0][0], vy = t[3][1] - t[0][1], vz = t[3][2] - t[0][2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const nl = Math.hypot(nx, ny, nz) || 1;
+  nx /= nl; ny /= nl; nz /= nl;
+  let dot = (nx * -0.4 + ny * -0.55 + nz * 0.75) / 1.01;
+  if (nz < 0) dot = -dot * 0.45;
+  const shade = Math.max(0.2, Math.min(0.95, lumBase * (0.35 + 0.65 * Math.max(0, dot))));
   for (let i = 0; i <= 40; i++) {
-    const x = 20 + i;
-    const y = 7.4 - i * 0.145;
-    const hot = Math.abs(i - shimmer) < 4;
-    plot(grid, tones, x, y - 0.5, hot ? '█' : '▀', 'cyan');
-    plot(grid, tones, x, y + 0.5, hot ? '▓' : '▄', 'amber');
-  }
-
-  // Drifting thermal sparks off the heated edge
-  for (let s = 0; s < 10; s++) {
-    const sx = 22 + ((s * 9 + tick * 2) % 38);
-    const sy = 6.5 - ((sx - 20) * 0.14) - ((tick + s * 3) % 4) * 0.8;
-    plot(grid, tones, sx, sy, s % 2 === 0 ? '·' : '✦', s % 3 === 0 ? 'cyan' : 'amber');
-  }
-
-  writeText(grid, tones, 8, 2, 'SATORI // THERMAL EDGE', 'amber');
-  writeText(grid, tones, 44, 11, 'TEMP · 840°C', 'dim');
-  return packCanvas(grid, tones);
-}
-
-// 08 · Kiroshi Optics HUD — Dual optical rangefinder arcs & lock-on crosshair
-function renderKiroshiOptics(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const cx = 34;
-  const cy = 6;
-  const sweep = Math.sin(tick * 0.16) * 0.45;
-
-  // Dual curved optic brackets
-  for (let i = -24; i <= 24; i++) {
-    const a = (i / 24) * 1.15;
-    plot(grid, tones, cx - Math.cos(a) * 18, cy + Math.sin(a) * 5.2, '(', 'dim');
-    plot(grid, tones, cx + Math.cos(a) * 18, cy + Math.sin(a) * 5.2, ')', 'dim');
-    if (Math.abs(i) < 16) {
-      plot(grid, tones, cx - Math.cos(a + sweep) * 11, cy + Math.sin(a + sweep) * 3.4, '│', 'amber');
-      plot(grid, tones, cx + Math.cos(a - sweep) * 11, cy + Math.sin(a - sweep) * 3.4, '│', 'amber');
+    const u = i / 40;
+    for (let j = 0; j <= 40; j++) {
+      const v = j / 40;
+      const px = (1 - u) * (1 - v) * t[0][0] + u * (1 - v) * t[1][0] + u * v * t[2][0] + (1 - u) * v * t[3][0];
+      const py = (1 - u) * (1 - v) * t[0][1] + u * (1 - v) * t[1][1] + u * v * t[2][1] + (1 - u) * v * t[3][1];
+      const pz = (1 - u) * (1 - v) * t[0][2] + u * (1 - v) * t[1][2] + u * v * t[2][2] + (1 - u) * v * t[3][2];
+      const k = 4.6 / (4.6 - pz);
+      const sx = cx + px * scale * k;
+      const sy = cy + py * scale * k;
+      const edge = u < 0.05 || u > 0.95 || v < 0.05 || v > 0.95;
+      setSub(b, sx, sy, edge ? 0.98 : shade, pz, edge ? 'cyan' : 'amber');
     }
   }
-
-  // Central crosshair reticle
-  drawSeg(grid, tones, cx - 6, cy, cx - 2, cy, '─', 'cyan');
-  drawSeg(grid, tones, cx + 2, cy, cx + 6, cy, '─', 'cyan');
-  drawSeg(grid, tones, cx, cy - 3, cx, cy - 1, '│', 'cyan');
-  drawSeg(grid, tones, cx, cy + 1, cx, cy + 3, '│', 'cyan');
-  plot(grid, tones, cx, cy, tick % 6 < 3 ? '⊕' : '┼', 'amber');
-
-  const zoom = (2.0 + Math.abs(Math.sin(tick * 0.1)) * 6.0).toFixed(1);
-  writeText(grid, tones, 4, 2, 'KIROSHI MK.4', 'cyan');
-  writeText(grid, tones, 4, 3, `ZOOM · ${zoom}x`, 'amber');
-  writeText(grid, tones, 52, 9, 'TARGET LOCK', 'amber');
-  writeText(grid, tones, 52, 10, 'NETRUN READY', 'dim');
-  return packCanvas(grid, tones);
 }
 
-// 09 · Arasaka Orbital Satellite — Rotating orbital platform & telemetry cone
-function renderArasakaOrbital(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const cx = 34 + Math.round(Math.sin(tick * 0.1) * 5);
-  const cy = 3;
-
-  // Curved planetary horizon below
-  for (let c = 4; c <= 63; c++) {
-    const nx = (c - 34) / 30;
-    const hy = 10.2 + nx * nx * 2.2;
-    plot(grid, tones, c, hy, '─', 'dim');
-    if (c % 5 === 0) plot(grid, tones, c, hy + 1, '·', 'dim');
-  }
-
-  // Telemetry downlink cone
-  for (let r = cy + 2; r <= 10; r++) {
-    const spread = (r - cy) * 1.9;
-    plot(grid, tones, cx - spread, r, '╱', 'amber');
-    plot(grid, tones, cx + spread, r, '╲', 'amber');
-    if ((r + tick) % 3 === 0) {
-      for (let x = cx - spread + 2; x <= cx + spread - 2; x += 3) {
-        plot(grid, tones, x, r, '·', 'cyan');
-      }
-    }
-  }
-
-  // Solar wings & core bus
-  writeText(grid, tones, cx - 12, cy, '╠═══╣', 'cyan');
-  writeText(grid, tones, cx - 5, cy, '[█◈█]', 'amber');
-  writeText(grid, tones, cx + 2, cy, '╠═══╣', 'cyan');
-  plot(grid, tones, cx, cy + 1, '▼', 'amber');
-
-  writeText(grid, tones, 5, 1, 'ORBITAL NODE // L1', 'dim');
-  writeText(grid, tones, 48, 1, 'DOWNLINK · ACTIVE', 'amber');
-  return packCanvas(grid, tones);
-}
-
-// 10 · Counter-Intel Tactical Radar — Rotating sweep with threat blips
-function renderCounterIntelRadar(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const cx = 34;
-  const cy = 6;
-  const beam = (tick * 0.22) % (Math.PI * 2);
-
+function packBraille(b: StageBuf): StageLine[] {
+  const lines: StageLine[] = [];
   for (let r = 0; r < STAGE_ROWS; r++) {
-    for (let c = 0; c < STAGE_COLS; c++) {
-      const dx = (c - cx) / 2.2;
-      const dy = r - cy;
-      const dist = Math.hypot(dx, dy);
-      if (Math.abs(dist - 5.4) < 0.32 || Math.abs(dist - 2.9) < 0.28) {
-        plot(grid, tones, c, r, '·', 'dim');
+    const segments: Array<{ text: string; tone: CellTone }> = [];
+    let curTone: CellTone = 'dim';
+    let curText = '';
+    const push = (ch: string, tone: CellTone) => {
+      if (curText && tone === curTone) {
+        curText += ch;
+      } else {
+        if (curText) segments.push({ text: curText, tone: curTone });
+        curTone = tone;
+        curText = ch;
       }
-      if (dist <= 5.4 && dist > 0.6) {
-        let ang = Math.atan2(dy, dx);
-        if (ang < 0) ang += Math.PI * 2;
-        let diff = beam - ang;
-        while (diff < 0) diff += Math.PI * 2;
-        if (diff < 0.18) {
-          plot(grid, tones, c, r, '█', 'amber');
-        } else if (diff < 0.55) {
-          plot(grid, tones, c, r, '░', 'amber');
+    };
+
+    for (let c = 0; c < STAGE_COLS; c++) {
+      const ov = b.overlay.get(`${r},${c}`);
+      if (ov) {
+        push(ov.ch, ov.tone);
+        continue;
+      }
+      let mask = 0;
+      let brightCount = 0;
+      let dimCount = 0;
+      let activeCount = 0;
+      for (let sy = 0; sy < 4; sy++) {
+        const y = r * 4 + sy;
+        for (let sx = 0; sx < 2; sx++) {
+          const x = c * 2 + sx;
+          const srcX = Math.round(CX + (x - CX) / SUB_X_SCALE);
+          if (srcX < 0 || srcX >= PX_W) continue;
+          const idx = y * PX_W + srcX;
+          const v = b.lum[idx];
+          if (v > 0.04 && v > BAYER4[y & 3][x & 3]) {
+            mask |= BRAILLE_BIT[sy][sx];
+            activeCount++;
+            if (b.tone[idx] === 'cyan') brightCount++;
+            else if (b.tone[idx] === 'dim') dimCount++;
+          }
         }
       }
-    }
-  }
-
-  // Threat contacts that flare when swept
-  const blips: Array<[number, number]> = [
-    [cx + 6, cy - 2],
-    [cx - 8, cy + 2],
-    [cx + 3, cy + 3],
-  ];
-  for (const [bx, by] of blips) {
-    let ang = Math.atan2(by - cy, (bx - cx) / 2.2);
-    if (ang < 0) ang += Math.PI * 2;
-    let diff = beam - ang;
-    while (diff < 0) diff += Math.PI * 2;
-    if (diff < 1.8) {
-      plot(grid, tones, bx, by, diff < 0.5 ? '◉' : '○', diff < 0.5 ? 'cyan' : 'amber');
-    }
-  }
-  plot(grid, tones, cx, cy, '┼', 'cyan');
-
-  writeText(grid, tones, 4, 2, 'COUNTER-INTEL', 'amber');
-  writeText(grid, tones, 4, 3, 'WATSON SECTOR', 'dim');
-  writeText(grid, tones, 51, 9, '3 CONTACTS', 'cyan');
-  return packCanvas(grid, tones);
-}
-
-// 11 · Soulkiller Neural Helix — Intertwining crimson & silver engram strand
-function renderSoulkillerHelix(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const phase = tick * 0.22;
-
-  for (let c = 6; c <= 61; c++) {
-    const t = (c - 6) * 0.24 + phase;
-    const y1 = 6 + Math.sin(t) * 4.2;
-    const y2 = 6 + Math.sin(t + Math.PI) * 4.2;
-    const z1 = Math.cos(t);
-
-    if (c % 4 === 0) {
-      const top = Math.min(y1, y2);
-      const bot = Math.max(y1, y2);
-      for (let y = Math.ceil(top); y <= Math.floor(bot); y++) {
-        plot(grid, tones, c, y, '│', 'dim');
+      if (!mask) {
+        push(' ', 'dim');
+      } else {
+        const tone: CellTone =
+          brightCount >= Math.max(1, activeCount * 0.4)
+            ? 'cyan'
+            : dimCount > activeCount * 0.5
+              ? 'dim'
+              : 'amber';
+        push(String.fromCharCode(0x2800 + mask), tone);
       }
     }
-    plot(grid, tones, c, y1, z1 >= 0 ? '●' : '·', 'amber');
-    plot(grid, tones, c, y2, z1 < 0 ? '●' : '·', 'cyan');
+    if (curText) segments.push({ text: curText, tone: curTone });
+    lines.push({ segments });
   }
-
-  writeText(grid, tones, 6, 1, 'SOULKILLER // ENGRAM SEQUENCE', 'amber');
-  writeText(grid, tones, 45, 11, 'SYNAPSE LOCK · OK', 'dim');
-  return packCanvas(grid, tones);
+  return lines;
 }
 
-// 12 · Subspace Daemon Stream — Katakana & hex cascade parting around 荒坂社 seal
-function renderDaemonStream(tick: number): StageLine[] {
-  const { grid, tones } = makeCanvas();
-  const glyphs = 'ｱﾗｻｶﾐｺｼﾆｵﾝ017A9F';
-
-  for (let c = 2; c < STAGE_COLS - 2; c += 3) {
-    const speed = 1 + (c % 3);
-    const head = (tick * speed + c * 5) % (STAGE_ROWS + 6);
-    for (let k = 0; k < 5; k++) {
-      const r = head - k;
-      if (r < 0 || r >= STAGE_ROWS) continue;
-      // Leave clean negative space around center corporate seal
-      if (c >= 22 && c <= 46 && r >= 4 && r <= 8) continue;
-      const ch = glyphs[(c + r + Math.floor(tick / 2)) % glyphs.length];
-      plot(grid, tones, c, r, ch, k === 0 ? 'cyan' : k < 3 ? 'amber' : 'dim');
+// 01 · Official Arasaka Crest (exact CP2077 ring + 3 discs + straight flat-bottomed stem)
+function renderArasakaCrest(tick: number): StageLine[] {
+  const b = makeBuf();
+  const phase = tick * 0.14;
+  for (let y = 6; y < PX_H - 4; y += 10) {
+    for (let x = 8; x < PX_W - 8; x += 18) {
+      maxSub(b, x, y, 0.25, 'dim');
     }
   }
+  for (let i = 0; i < 42; i++) {
+    const a = -0.82 + (i / 41) * 1.64;
+    const pulse = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(phase * 1.6 + i * 0.15));
+    maxSub(b, CX + Math.cos(a) * 38, CY + Math.sin(a) * 26, pulse, 'dim');
+    maxSub(b, CX - Math.cos(a) * 38, CY + Math.sin(a) * 26, pulse, 'dim');
+  }
+  const ay = Math.sin(phase * 0.9) * 0.26;
+  const ax = Math.sin(phase * 0.5) * 0.08;
+  const sweepX = ((tick * 1.8) % 120) - 60;
+  const discs: Array<[number, number, number]> = [
+    [0, -0.34, 0.205],
+    [-0.41, -0.05, 0.195],
+    [0.41, -0.05, 0.195],
+  ];
+  for (let y = -1.0; y <= 1.0; y += 0.025) {
+    for (let x = -1.0; x <= 1.0; x += 0.025) {
+      const r = Math.hypot(x, y);
+      let hit = false;
+      let lum = 0;
+      if (r >= 0.85 && r <= 0.98) { hit = true; lum = 0.96; }
+      for (const [dx, dy, dr] of discs) {
+        const d = Math.hypot(x - dx, y - dy);
+        if (d <= dr) { hit = true; lum = Math.max(lum, 0.62 + 0.36 * (1 - (d / dr) * 0.5)); }
+      }
+      if (Math.abs(x) <= 0.068 && y >= -0.18 && y <= 0.68) { hit = true; lum = Math.max(lum, 0.94); }
+      const bx = Math.abs(x);
+      if (bx <= 0.40 && y >= -0.04 && y <= 0.44 && Math.abs((y - 0.38) - bx * -0.95) < 0.062) {
+        hit = true;
+        lum = Math.max(lum, 0.90);
+      }
+      if (!hit) continue;
+      const p = rot3([x, y, 0], ax, ay, 0);
+      const sx = CX + p[0] * 24;
+      const sy = CY + p[1] * 24;
+      const glint = Math.abs(sx - (CX + sweepX)) < 6;
+      setSub(b, sx, sy, glint ? 1.0 : lum, 1, glint ? 'cyan' : 'amber');
+    }
+  }
+  writeText(b, 8, 5, 'ARASAKA', 'dim');
+  writeText(b, 8, 6, 'MON // 01', 'amber');
+  writeText(b, 51, 5, 'SECURED', 'dim');
+  writeText(b, 51, 6, 'MIKOSHI', 'amber');
+  return packBraille(b);
+}
 
-  writeText(grid, tones, 24, 5, '┌───────────────────┐', 'amber');
-  writeText(grid, tones, 24, 6, '│  ARASAKA // KORP  │', 'cyan');
-  writeText(grid, tones, 24, 7, '└───────────────────┘', 'amber');
-  return packCanvas(grid, tones);
+// 02 · Relic 2.0 Biochip (wide schematic die + pulsing core + telemetry traces)
+function renderRelicBiochip(tick: number): StageLine[] {
+  const b = makeBuf();
+  const pulse = 0.55 + 0.45 * Math.sin(tick * 0.32);
+  const x0 = 42, x1 = 94, y0 = 10, y1 = 42;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = Math.min(x - x0, x1 - x), dy = Math.min(y - y0, y1 - y);
+      if (dx + dy < 4) continue;
+      let lum = 0.24;
+      let tone: CellTone = 'amber';
+      if (dx <= 1 || dy <= 1 || dx + dy <= 5) { lum = 0.96; tone = 'cyan'; }
+      if (x >= 56 && x <= 80 && y >= 17 && y <= 35) {
+        const edge = x <= 57 || x >= 79 || y <= 18 || y >= 34;
+        lum = edge ? 1.0 : 0.35 + pulse * 0.58;
+        tone = edge ? 'cyan' : 'amber';
+      }
+      setSub(b, x, y, lum, 1, tone);
+    }
+  }
+  const activePin = Math.floor(tick) % 7;
+  for (let i = 0; i < 7; i++) {
+    const px = 48 + i * 6.5;
+    const py = 14 + i * 4.0;
+    drawSegSub(b, px, 4, px, 9, i === activePin ? 1 : 0.65, 0, i === activePin ? 'cyan' : 'amber');
+    drawSegSub(b, px, 43, px, 48, 0.68, 0, 'amber');
+    drawSegSub(b, 35, py, 41, py, 0.68, 0, 'amber');
+    drawSegSub(b, 95, py, 101, py, 0.68, 0, 'amber');
+  }
+  for (let x = 6; x < 33; x++) {
+    maxSub(b, x, CY + Math.sin(x * 0.35 - tick * 0.45) * 6, 0.72, 'dim');
+  }
+  for (let x = 103; x < 130; x++) {
+    maxSub(b, x, CY + Math.sin(x * 0.35 + tick * 0.45) * 6, 0.72, 'dim');
+  }
+  return packBraille(b);
+}
+
+// 03 · Arasaka Tower Skyline Panorama
+function renderArasakaTower(tick: number): StageLine[] {
+  const b = makeBuf();
+  for (let i = 0; i < 28; i++) {
+    const rx = (i * 17 + Math.floor(tick * 2)) % PX_W;
+    const ry = (i * 11 + tick * 4) % PX_H;
+    drawSegSub(b, rx, ry, rx, ry + 4, 0.3, 0, 'dim');
+  }
+  const towers: Array<[number, number, number]> = [
+    [8, 12, 22], [22, 10, 30], [34, 14, 18], [88, 14, 20], [104, 10, 32], [116, 12, 24],
+  ];
+  for (const [tx, tw, th] of towers) {
+    for (let y = PX_H - th; y < PX_H - 2; y++) {
+      for (let x = tx; x < tx + tw; x++) {
+        const edge = x === tx || x === tx + tw - 1 || y === PX_H - th;
+        const win = x % 3 === 1 && y % 4 === 1;
+        setSub(b, x, y, edge ? 0.58 : win ? 0.65 : 0.16, 0, win ? 'amber' : 'dim');
+      }
+    }
+  }
+  for (let y = 7; y < PX_H - 2; y++) {
+    const hw = y < 14 ? 7 : y < 24 ? 11 : y < 36 ? 15 : 19;
+    for (let x = CX - hw; x <= CX + hw; x++) {
+      const dist = Math.abs(x - CX) / hw;
+      let lum = 0.28 + 0.24 * (1 - dist);
+      let tone: CellTone = 'amber';
+      if (dist > 0.88 || y === 14 || y === 24 || y === 36) { lum = 0.96; tone = 'cyan'; }
+      if (Math.abs(x - CX) <= 1.5 && y >= 12) lum = 0.72 + 0.28 * Math.sin(y * 0.3 - tick * 0.5);
+      setSub(b, x, y, lum, 1, tone);
+    }
+  }
+  drawSegSub(b, CX, 2, CX, 7, 1, 0, 'cyan');
+  drawSegSub(b, 0, PX_H - 2, PX_W - 1, PX_H - 2, 0.92, 0, 'amber');
+  return packBraille(b);
+}
+
+// 04 · Blackwall ICE (full-width ripping firewall wave)
+function renderBlackwallIce(tick: number): StageLine[] {
+  const b = makeBuf();
+  for (let y = 5; y < PX_H - 5; y++) {
+    for (let x = 2; x < PX_W - 2; x++) {
+      const u = x / PX_W, v = y / PX_H;
+      const wave = Math.sin(u * 12 + tick * 0.32) * 0.18 + Math.cos(u * 24 - tick * 0.22) * 0.06;
+      const band = Math.abs(v - 0.5 - wave);
+      const cell = Math.sin(x * 0.2 + tick * 0.4) * Math.cos(y * 0.35 - tick * 0.3);
+      if (band < 0.09) setSub(b, x, y, 1.0 - band * 3, 1, 'cyan');
+      else if (band < 0.28) setSub(b, x, y, 0.58 + cell * 0.26 - band, 1, 'amber');
+      else if (x % 4 === 0 && y % 4 === 0) setSub(b, x, y, 0.26, 0, 'dim');
+    }
+  }
+  drawSegSub(b, 2, 2, PX_W - 3, 2, 0.92, 0, 'amber');
+  drawSegSub(b, 2, PX_H - 3, PX_W - 3, PX_H - 3, 0.92, 0, 'amber');
+  return packBraille(b);
+}
+
+// 05 · Mikoshi Vault (widescreen 3D rotating octahedron + twin angled rings)
+function renderMikoshiVault(tick: number): StageLine[] {
+  const b = makeBuf();
+  const ay = tick * 0.12;
+  const top: Vec3 = [0, -1.05, 0];
+  const bot: Vec3 = [0, 1.05, 0];
+  const ring: Vec3[] = [0, 1, 2, 3].map((i) => [
+    Math.cos((i * Math.PI) / 2) * 0.88,
+    0,
+    Math.sin((i * Math.PI) / 2) * 0.88,
+  ]);
+  for (let i = 0; i < 4; i++) {
+    drawQuad3D(b, [top, ring[i], ring[(i + 1) % 4], top], 0.24, ay, 0, 20, 0.92);
+    drawQuad3D(b, [bot, ring[(i + 1) % 4], ring[i], bot], 0.24, ay, 0, 20, 0.66);
+  }
+  for (let i = 0; i < 120; i++) {
+    const a = (i / 120) * Math.PI * 2 + tick * 0.2;
+    const p1 = rot3([Math.cos(a) * 1.9, 0, Math.sin(a) * 1.9], 0.52, 0.2, 0.18);
+    setSub(b, CX + p1[0] * 22, CY + p1[1] * 22, p1[2] > 0 ? 0.95 : 0.3, p1[2], p1[2] > 0 ? 'cyan' : 'dim');
+    const p2 = rot3([Math.cos(-a) * 1.5, 0, Math.sin(-a) * 1.5], -0.45, -0.3, -0.22);
+    setSub(b, CX + p2[0] * 22, CY + p2[1] * 22, p2[2] > 0 ? 0.85 : 0.26, p2[2], 'amber');
+  }
+  return packBraille(b);
+}
+
+// 06 · Breach Protocol Matrix
+function renderBreachMatrix(tick: number): StageLine[] {
+  const b = makeBuf();
+  const hex = ['1C', '55', 'BD', 'E9', '7A', 'FF', '0A', '9D', '3F', 'E1'];
+  const activeR = Math.floor(tick * 0.35) % 4;
+  const activeC = Math.floor(tick * 0.6) % 7;
+  writeText(b, 8, 1, '┌──────────────────────────────────────────────────┐', 'dim');
+  writeText(b, 8, 2, '│  ARASAKA // BREACH PROTOCOL   SEQ: 1C · 55 · BD  │', 'amber');
+  writeText(b, 8, 3, '├──────────────────────────────────────────────────┤', 'dim');
+  for (let r = 0; r < 4; r++) {
+    let col = 12;
+    writeText(b, 8, 4 + r * 2, '│', 'dim');
+    writeText(b, 59, 4 + r * 2, '│', 'dim');
+    for (let c = 0; c < 7; c++) {
+      const code = hex[(r * 5 + c * 3 + Math.floor(tick * 0.2)) % hex.length];
+      if (r === activeR && c === activeC) writeText(b, col - 1, 4 + r * 2, `[${code}]`, 'cyan');
+      else writeText(b, col, 4 + r * 2, code, 'amber');
+      col += 6;
+    }
+    if (r < 3) {
+      writeText(b, 8, 5 + r * 2, '│', 'dim');
+      writeText(b, 59, 5 + r * 2, '│', 'dim');
+    }
+  }
+  writeText(b, 8, 11, '└──────────────────────────────────────────────────┘', 'dim');
+  return packBraille(b);
+}
+
+// 07 · Thermal Katana (widescreen curved slash across stage)
+function renderThermalKatana(tick: number): StageLine[] {
+  const b = makeBuf();
+  const glint = ((tick * 0.14) % 1.4) - 0.2;
+  for (let i = 0; i < 90; i++) {
+    const u = i / 89;
+    maxSub(b, 14 + u * 108, 38 - Math.sin(u * Math.PI) * 20, Math.sin(u * Math.PI) * 0.36, 'dim');
+  }
+  for (let i = 0; i <= 220; i++) {
+    const u = i / 220;
+    const x = 12 + u * 112;
+    const y = 40 - u * 26 - Math.sin(u * Math.PI) * 7;
+    if (u < 0.24) {
+      const wrap = Math.floor(u * 60) % 2 === 0;
+      drawSegSub(b, x, y - 1.5, x, y + 1.5, wrap ? 0.92 : 0.36, 0, 'amber');
+    } else if (u < 0.27) {
+      drawSegSub(b, x - 1, y - 5, x + 1, y + 5, 1.0, 1, 'cyan');
+    } else {
+      const bt = (u - 0.27) / 0.73;
+      const w = bt > 0.88 ? (1 - bt) / 0.12 : 1;
+      const hot = Math.exp(-Math.pow((bt - glint) * 7, 2));
+      drawSegSub(
+        b,
+        x,
+        y - 1.5 * w,
+        x + 1,
+        y + 1.8 * w,
+        Math.min(1, 0.36 + hot * 0.64),
+        0,
+        hot > 0.45 ? 'cyan' : 'amber',
+      );
+      maxSub(b, x, y - 1.8 * w, 1.0, 'cyan');
+    }
+  }
+  return packBraille(b);
+}
+
+// 08 · Kiroshi Optics (centered iris + wide peripheral rangefinder arcs)
+function renderKiroshiOptics(tick: number): StageLine[] {
+  const b = makeBuf();
+  const open = 6.5 + Math.sin(tick * 0.28) * 2.5;
+  for (let y = 0; y < PX_H; y++) {
+    for (let x = 0; x < PX_W; x++) {
+      const dx = x - CX, dy = y - CY;
+      const d = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+      if (d >= 20 && d <= 22.5) setSub(b, x, y, Math.abs(Math.sin(ang * 6)) > 0.28 ? 0.95 : 0.25, 1, 'amber');
+      else if (d >= open && d <= 18.5) {
+        const blade = Math.sin(ang * 8 + d * 0.2 + tick * 0.2);
+        setSub(b, x, y, 0.25 + (blade > 0.25 ? 0.5 : 0.1), 1, blade > 0.6 ? 'cyan' : 'amber');
+      } else if (d < 2.6) setSub(b, x, y, 1.0, 2, 'cyan');
+    }
+  }
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 36; i++) {
+      const a = -0.65 + (i / 35) * 1.3;
+      maxSub(b, CX + s * Math.cos(a) * 44, CY + Math.sin(a) * 22, i % 4 === 0 ? 0.9 : 0.3, 'dim');
+    }
+  }
+  writeText(b, 5, 6, 'OPTIC', 'dim');
+  writeText(b, 57, 6, 'LOCKED', 'amber');
+  return packBraille(b);
+}
+
+// 09 · Orbital Node (curved planetary limb + satellite + pulsing downlink)
+function renderArasakaOrbital(tick: number): StageLine[] {
+  const b = makeBuf();
+  for (let x = 4; x < PX_W - 4; x++) {
+    const d = (x - CX) / 62;
+    const py = PX_H - 4 - (1 - d * d) * 14;
+    drawSegSub(b, x, py, x, py + 2, 0.72, 0, 'amber');
+    for (let y = Math.round(py) + 3; y < PX_H; y += 3) {
+      if (x % 6 === 0) maxSub(b, x, y, 0.26, 'dim');
+    }
+  }
+  const sx = CX + Math.sin(tick * 0.12) * 22;
+  const sy = 14;
+  drawQuad3D(b, [[-0.35, -0.35, 0.35], [0.35, -0.35, 0.35], [0.35, 0.35, 0.35], [-0.35, 0.35, 0.35]], 0.4, tick * 0.15, 0.1, 11, 0.95, sx, sy);
+  drawQuad3D(b, [[-1.6, 0, -0.25], [-0.5, 0, -0.25], [-0.5, 0, 0.25], [-1.6, 0, 0.25]], 0.4, tick * 0.15, 0.1, 11, 0.7, sx, sy);
+  drawQuad3D(b, [[0.5, 0, -0.25], [1.6, 0, -0.25], [1.6, 0, 0.25], [0.5, 0, 0.25]], 0.4, tick * 0.15, 0.1, 11, 0.7, sx, sy);
+  const p = Math.floor(tick * 1.5) % 6;
+  for (let y = sy + 6; y < PX_H - 17; y++) {
+    maxSub(b, sx, y, (y + p) % 6 < 3 ? 1.0 : 0.32, (y + p) % 6 < 3 ? 'cyan' : 'amber');
+  }
+  return packBraille(b);
+}
+
+// 10 · Counter-Intel Radar
+function renderCounterIntelRadar(tick: number): StageLine[] {
+  const b = makeBuf();
+  const sweep = tick * 0.32;
+  for (let y = 0; y < PX_H; y++) {
+    for (let x = 0; x < PX_W; x++) {
+      const dx = x - CX, dy = y - CY;
+      const d = Math.hypot(dx, dy);
+      if (d > 24) continue;
+      const ang = Math.atan2(dy, dx);
+      const diff = (((sweep - ang) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      if (diff < 1.25 && d < 22.5) maxSub(b, x, y, (1 - diff / 1.25) * 0.9, 'amber');
+      if (Math.abs(d - 22.5) < 1.0) maxSub(b, x, y, 0.96, 'cyan');
+      else if (Math.abs(d - 14.5) < 0.7 || Math.abs(d - 7) < 0.6) maxSub(b, x, y, 0.48, 'dim');
+      if ((Math.abs(dx) < 0.65 || Math.abs(dy) < 0.65) && d < 22.5) maxSub(b, x, y, 0.34, 'dim');
+    }
+  }
+  for (const [bx, by] of [[12, -7], [-14, 6], [6, 12], [-8, -9]]) {
+    drawSegSub(b, CX + bx - 2, CY + by, CX + bx + 2, CY + by, 1, 0, 'cyan');
+    drawSegSub(b, CX + bx, CY + by - 2, CX + bx, CY + by + 2, 1, 0, 'cyan');
+  }
+  for (let r = 2; r < 11; r++) {
+    const lw = 2 + Math.floor(4 * (0.5 + 0.5 * Math.sin(tick * 0.3 + r * 0.8)));
+    writeText(b, 4, r, '·'.repeat(lw), 'dim');
+    writeText(b, 64 - lw, r, '·'.repeat(lw), 'dim');
+  }
+  return packBraille(b);
+}
+
+// 11 · Soulkiller Double Helix (full-width scrolling strand)
+function renderSoulkillerHelix(tick: number): StageLine[] {
+  const b = makeBuf();
+  for (let x = 8; x < PX_W - 8; x++) {
+    const a = x / 18 + tick * 0.25;
+    const y1 = CY + Math.sin(a) * 16;
+    const y2 = CY + Math.sin(a + Math.PI) * 16;
+    const z1 = Math.cos(a);
+    if (x % 6 === 0) drawSegSub(b, x, y1, x, y2, 0.36, 0, 'dim');
+    setSub(b, x, y1, z1 >= 0 ? 1.0 : 0.45, z1, z1 >= 0 ? 'cyan' : 'amber');
+    setSub(b, x, y1 + 1, z1 >= 0 ? 0.9 : 0.35, z1, 'amber');
+    setSub(b, x, y2, z1 < 0 ? 1.0 : 0.45, -z1, z1 < 0 ? 'cyan' : 'amber');
+    setSub(b, x, y2 + 1, z1 < 0 ? 0.9 : 0.35, -z1, 'amber');
+  }
+  return packBraille(b);
+}
+
+// 12 · Daemon Stream (clean Braille rain parting around centered ARASAKA frame)
+function renderDaemonStream(tick: number): StageLine[] {
+  const b = makeBuf();
+  for (let x = 4; x < PX_W - 4; x += 6) {
+    const speed = 1.2 + (x % 5) * 0.3;
+    const head = (tick * speed * 4 + x * 3) % (PX_H + 16);
+    for (let k = 0; k < 14; k++) {
+      const y = head - k;
+      if (y < 0 || y >= PX_H) continue;
+      if (x >= 44 && x <= 92 && y >= 16 && y <= 36) continue;
+      maxSub(b, x, y, 1 - k / 14, k < 2 ? 'cyan' : k < 7 ? 'amber' : 'dim');
+      maxSub(b, x + 1, y, (1 - k / 14) * 0.7, k < 2 ? 'cyan' : 'amber');
+    }
+  }
+  writeText(b, 24, 5, '┌──────────────────┐', 'dim');
+  writeText(b, 24, 6, '│  ARASAKA // NET  │', 'cyan');
+  writeText(b, 24, 7, '└──────────────────┘', 'dim');
+  return packBraille(b);
 }
 
 export const ARASAKA_WELCOME_STAGES: readonly WelcomeStage[] = [
