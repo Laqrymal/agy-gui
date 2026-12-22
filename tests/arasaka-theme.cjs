@@ -142,17 +142,25 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   const gaugeRect = await page.locator('.arasaka-gauge-btn[data-meter="ctx"] .arasaka-gauge-fill').boundingBox();
   assert.ok(gaugeRect && gaugeRect.width > 10 && gaugeRect.height >= 2, 'ARASAKA gauge fill must render with non-zero dimensions');
   // Verify the vertical crimson trace line is centered under the assistant diamond
+  // and aligned with the user message banner's 2px crimson left border.
   const railDelta = await page.evaluate(() => {
     const turn = document.querySelector('.tui-assistant-turn');
     const bullet = turn?.querySelector('.assistant-bullet');
-    if (!turn || !bullet) return null;
+    const user = document.querySelector('.tui-user-turn');
+    if (!turn || !bullet || !user) return null;
     const turnRect = turn.getBoundingClientRect();
     const bulletRect = bullet.getBoundingClientRect();
+    const userRect = user.getBoundingClientRect();
     const bulletCenterX = bulletRect.left + bulletRect.width / 2 - turnRect.left;
     const beforeLeft = parseFloat(getComputedStyle(turn, '::before').left);
-    return Math.abs(bulletCenterX - beforeLeft);
+    const userBorderCenterX = userRect.left + 1 - turnRect.left;
+    return {
+      rail: Math.abs(bulletCenterX - beforeLeft),
+      userBorder: Math.abs(bulletCenterX - userBorderCenterX),
+    };
   });
-  assert.ok(railDelta !== null && railDelta < 0.25, `Vertical rail must align with diamond center (delta=${railDelta})`);
+  assert.ok(railDelta !== null && railDelta.rail < 0.25, `Vertical rail must align with diamond center (delta=${railDelta?.rail})`);
+  assert.ok(railDelta !== null && railDelta.userBorder < 0.5, `User message red border must align with diamond/rail center (delta=${railDelta?.userBorder})`);
 
   // Verify user text, input box, and assistant replies obey --font-size-base
   const fontSizes = await page.evaluate(() => {

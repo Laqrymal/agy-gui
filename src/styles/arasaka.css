@@ -671,6 +671,7 @@
   );
   border-left: 2px solid #b81827;
   border-bottom: none;
+  margin-left: 13px;
   padding: 8px 12px 8px 11px;
   gap: 10px;
 }
