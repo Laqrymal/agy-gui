@@ -87,6 +87,37 @@ export function isMotionDisabled(): boolean {
   return false;
 }
 
+export function isWindowFocused(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (document.hidden) return false;
+  if (typeof document.hasFocus === 'function') return document.hasFocus();
+  return true;
+}
+
+export function isAmbientMotionDisabled(): boolean {
+  return isMotionDisabled() || !isWindowFocused();
+}
+
+export function useWindowFocused(): boolean {
+  const [focused, setFocused] = useState(() => isWindowFocused());
+
+  useEffect(() => {
+    const sync = () => setFocused(isWindowFocused());
+    sync();
+
+    window.addEventListener('focus', sync);
+    window.addEventListener('blur', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('blur', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+
+  return focused;
+}
+
 export function useMotionAllowed(): boolean {
   const [allowed, setAllowed] = useState(() => !isMotionDisabled());
 
@@ -113,6 +144,12 @@ export function useMotionAllowed(): boolean {
   }, []);
 
   return allowed;
+}
+
+export function useAmbientMotionAllowed(): boolean {
+  const motionAllowed = useMotionAllowed();
+  const windowFocused = useWindowFocused();
+  return motionAllowed && windowFocused;
 }
 
 export const BrailleSpinner: React.FC<{ className?: string }> = ({ className }) => {
@@ -183,7 +220,7 @@ export const BlossomSpinner: React.FC<{ className?: string }> = ({ className }) 
 };
 
 export const ActivityWaveform: React.FC<{ active: boolean }> = ({ active }) => {
-  const motionAllowed = useMotionAllowed();
+  const motionAllowed = useAmbientMotionAllowed();
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -213,7 +250,7 @@ export const ActivityWaveform: React.FC<{ active: boolean }> = ({ active }) => {
 
 export const TerminalShimmerText: React.FC<{ text: string }> = ({ text }) => {
   // Subtle character-cell luminance wave (pure foreground tone, no background box)
-  const motionAllowed = useMotionAllowed();
+  const motionAllowed = useAmbientMotionAllowed();
   const [cursor, setCursor] = useState(0);
 
   useEffect(() => {

@@ -308,6 +308,13 @@
 }
 
 /* --------------------------------------------------------------------------
+   Unfocused window: pause continuous ambient flicker without hiding overlay
+   -------------------------------------------------------------------------- */
+.app-shell[data-window-focused='false'] .crt-overlay {
+  animation-play-state: paused !important;
+}
+
+/* --------------------------------------------------------------------------
    Reduced motion: keep static glow, drop every loop and sweep
    -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {

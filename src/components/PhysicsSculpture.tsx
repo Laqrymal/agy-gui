@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ARASAKA_SCULPTURES } from '../data/arasakaSculptures';
 import { COLS, PHYSICS_SCULPTURES, ROWS, type SculptureSpec } from '../data/physicsSculptures';
 import type { ThemeId } from '../types/acp';
-import { isMotionDisabled, useMotionAllowed } from './TerminalWidgets';
+import { isAmbientMotionDisabled, isMotionDisabled, useAmbientMotionAllowed, useMotionAllowed } from './TerminalWidgets';
 
 // One full Cytus scan turn: down (0 → 1, reveals next sculpture behind the line)
 // + up (1 → 2, illuminates the complete sculpture back to the top).
@@ -132,6 +132,7 @@ export const PhysicsSculpture = React.memo(({
   const fastWipeRef = useRef(false);
   const lastAdvanceSignalRef = useRef(advanceSignal);
   const motionAllowed = useMotionAllowed();
+  const ambientMotionAllowed = useAmbientMotionAllowed();
 
   const pickNextFromDeck = useCallback((curr: number): number => {
     deckPosRef.current += 1;
@@ -172,10 +173,10 @@ export const PhysicsSculpture = React.memo(({
   }, [advanceSignal, triggerManualAdvance]);
 
   useEffect(() => {
-    if (!motionAllowed) return;
+    if (!ambientMotionAllowed) return;
 
     const id = window.setInterval(() => {
-      if (isMotionDisabled()) return;
+      if (isAmbientMotionDisabled()) return;
       setState((prev) => {
         const streaming = isStreamingRef.current;
         const targetExcited = streaming ? 1 : 0;
@@ -219,7 +220,7 @@ export const PhysicsSculpture = React.memo(({
     }, TICK_MS);
 
     return () => window.clearInterval(id);
-  }, [pickNextFromDeck, motionAllowed, isArasaka]);
+  }, [pickNextFromDeck, ambientMotionAllowed, isArasaka]);
 
   const currentSpec = catalog[state.currentIndex % catalog.length] ?? catalog[0];
   const prevSpec =

@@ -27,6 +27,7 @@ import { clampValue, PANEL_LIMITS, usePanelLayout } from './hooks/usePanelLayout
 import { useSidebarMotion } from './hooks/useSidebarMotion';
 import { useTokenRate } from './hooks/useTokenRate';
 import { useAppearance } from './hooks/useAppearance';
+import { useWindowFocused } from './components/TerminalWidgets';
 import { DEFAULT_APPEARANCE, resolveTextColorForTheme, THEMES, windowLayers } from './data/appearance';
 import {
   isStandaloneWorkspacePath,
@@ -305,6 +306,7 @@ export const App: React.FC = () => {
     };
   }, [handleAddQuote]);
   const [modeSweepKey, setModeSweepKey] = useState(0);
+  const windowFocused = useWindowFocused();
   const [workspaces, setWorkspaces] = useState<string[]>(() => {
     try {
       const raw = window.localStorage.getItem('agy.workspaces');
@@ -1264,6 +1266,7 @@ export const App: React.FC = () => {
       data-fx={fxLevel}
       data-desktop-mac={isDesktopMac ? 'true' : 'false'}
       data-streaming={acp.isStreaming ? 'true' : 'false'}
+      data-window-focused={windowFocused ? 'true' : 'false'}
       data-resizing={resizingAxis ? 'true' : undefined}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}

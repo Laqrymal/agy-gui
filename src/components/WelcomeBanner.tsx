@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ARASAKA_WELCOME_STAGES } from '../data/arasakaWelcomeStages';
 import { WELCOME_STAGES } from '../data/welcomeStages';
 import type { ConfigOption, ThemeId } from '../types/acp';
-import { DecodeText, isMotionDisabled, useMotionAllowed } from './TerminalWidgets';
+import { DecodeText, isAmbientMotionDisabled, useAmbientMotionAllowed } from './TerminalWidgets';
 import { effortIntensity } from './EffortSlider';
 
 interface WelcomeBannerProps {
@@ -49,7 +49,7 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
   const stageDeck = isArasaka ? ARASAKA_WELCOME_STAGES : WELCOME_STAGES;
   const [stageIdx, setStageIdx] = useState(() => Math.floor(Math.random() * stageDeck.length));
   const [tick, setTick] = useState(0);
-  const motionAllowed = useMotionAllowed();
+  const motionAllowed = useAmbientMotionAllowed();
 
   useEffect(() => {
     setStageIdx(isArasaka ? 0 : Math.floor(Math.random() * WELCOME_STAGES.length));
@@ -59,7 +59,7 @@ export const WelcomeBanner: React.FC<WelcomeBannerProps> = ({
     if (!motionAllowed) return;
 
     const id = window.setInterval(() => {
-      if (isMotionDisabled()) return;
+      if (isAmbientMotionDisabled()) return;
       setTick((n) => (n + 1) % 10_000);
     }, 130);
     return () => window.clearInterval(id);

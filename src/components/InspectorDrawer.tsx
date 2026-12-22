@@ -445,31 +445,29 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
 
         {displayTab === 'usage' && (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 11.5 }}>
-              <span style={{ color: 'var(--accent-bright)', fontWeight: 700 }}>
-                ── ACCOUNT QUOTA
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="inspector-quota-head">
+              <div className="inspector-quota-title-group">
+                <span className="inspector-quota-title">── QUOTA</span>
                 {quotaAgeLabel && !quotaRefreshing && (
                   <span className="quota-updated-age" title={quotaData?.fetchedAt}>
                     {quotaAgeLabel}
                   </span>
                 )}
-                <button
-                  type="button"
-                  className="tui-copy-btn"
-                  onClick={handleManualQuotaRefresh}
-                  disabled={quotaRefreshing}
-                >
-                  {quotaRefreshing ? (
-                    <>
-                      <BrailleSpinner /> SYNCING
-                    </>
-                  ) : (
-                    '[↻ REFRESH]'
-                  )}
-                </button>
               </div>
+              <button
+                type="button"
+                className="tui-copy-btn inspector-quota-refresh"
+                onClick={handleManualQuotaRefresh}
+                disabled={quotaRefreshing}
+              >
+                {quotaRefreshing ? (
+                  <>
+                    <BrailleSpinner /> SYNCING
+                  </>
+                ) : (
+                  '[↻ REFRESH]'
+                )}
+              </button>
             </div>
 
             {quotaRefreshing && !quotaData && (

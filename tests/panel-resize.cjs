@@ -105,4 +105,28 @@ test('all panel boundaries resize smoothly by dragging, persist across reload, a
   assert.equal(Math.round((await inspector.boundingBox()).width), initialInspectorW);
   assert.equal(Math.round((await standalonePane.boundingBox()).height), initialStandaloneH);
   assert.equal(Math.round((await textarea.boundingBox()).height), initialComposerH);
+
+  // Verify inspector subbar close button and usage quota header fit cleanly at default 268px width
+  await page.locator('.mini-meter-line').first().click();
+  await page.locator('.inspector-tabs button', { hasText: 'usage' }).click();
+  const inspCheck = await page.evaluate(() => {
+    const insp = document.querySelector('#inspector-sidebar');
+    const ir = insp.getBoundingClientRect();
+    const close = document.querySelector('.inspector-subbar > .quiet-link');
+    const cr = close.getBoundingClientRect();
+    const refresh = document.querySelector('.inspector-quota-refresh');
+    const rr = refresh.getBoundingClientRect();
+    const title = document.querySelector('.inspector-quota-title');
+    const tr = title.getBoundingClientRect();
+    return {
+      overflow: insp.scrollWidth - insp.clientWidth,
+      closeClip: cr.right - ir.right,
+      refreshH: rr.height,
+      titleH: tr.height,
+    };
+  });
+  assert.ok(inspCheck.overflow <= 1, `Inspector should not overflow horizontally at 268px, got +${inspCheck.overflow}px`);
+  assert.ok(inspCheck.closeClip <= 0, `Inspector [×] button clipped past right edge by ${inspCheck.closeClip}px`);
+  assert.ok(inspCheck.refreshH <= 26, `Quota refresh button should stay single-line, got height ${inspCheck.refreshH}px`);
+  assert.ok(inspCheck.titleH <= 22, `Quota title should stay single-line, got height ${inspCheck.titleH}px`);
 });

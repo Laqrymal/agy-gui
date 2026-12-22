@@ -1539,6 +1539,11 @@
   display: none;
 }
 
+[data-theme='arasaka'] .app-shell[data-window-focused='false'] .arasaka-backdrop-arcs,
+[data-theme='arasaka'] .app-shell[data-window-focused='false'] .arasaka-backdrop-mon {
+  animation-play-state: paused !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-theme='arasaka'] .arasaka-gauge-fill,
   [data-theme='arasaka'] .dock-input-row::after {
