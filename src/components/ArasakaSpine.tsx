@@ -23,14 +23,15 @@ export const ArasakaSpine: React.FC<ArasakaSpineProps> = ({
         aria-label="Toggle workspaces sidebar"
       >
         <svg className="arasaka-spine-crest" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-          <circle cx="14" cy="6.2" r="3.1" fill="currentColor" />
-          <circle cx="7.4" cy="12.2" r="2.8" fill="currentColor" />
-          <circle cx="20.6" cy="12.2" r="2.8" fill="currentColor" />
+          <circle cx="14" cy="14" r="12.2" stroke="currentColor" strokeWidth="1.65" />
+          <circle cx="14" cy="9.4" r="2.7" fill="currentColor" />
+          <circle cx="8.6" cy="13.2" r="2.55" fill="currentColor" />
+          <circle cx="19.4" cy="13.2" r="2.55" fill="currentColor" />
           <path
-            d="M14 9.2V24M14 16.5L8.2 13.8M14 16.5L19.8 13.8M9 24H19"
+            d="M14 11.4V22.4M14 18.6L9.1 14.3M14 18.6L18.9 14.3"
             stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="square"
+            strokeWidth="1.9"
+            strokeLinecap="butt"
           />
         </svg>
       </button>

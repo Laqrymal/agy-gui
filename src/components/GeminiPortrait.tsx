@@ -120,12 +120,12 @@ export const GeminiPortrait = React.memo(function GeminiPortrait({
             </g>
           </g>
           <g className="arasaka-backdrop-mon" stroke="currentColor" strokeWidth="1.25">
-            <circle cx="120" cy="60" r="14.5" fill="currentColor" fillOpacity="0.05" />
-            <circle cx="83" cy="94" r="13" fill="currentColor" fillOpacity="0.05" />
-            <circle cx="157" cy="94" r="13" fill="currentColor" fillOpacity="0.05" />
+            <circle cx="120" cy="84" r="16.5" fill="currentColor" fillOpacity="0.05" />
+            <circle cx="82" cy="112" r="15.5" fill="currentColor" fillOpacity="0.05" />
+            <circle cx="158" cy="112" r="15.5" fill="currentColor" fillOpacity="0.05" />
             <path
-              d="M120 75 V184 M120 123 L94 103 M120 123 L146 103 M90 184 H150"
-              strokeLinecap="square"
+              d="M120 100 V184 M120 154 L86 122 M120 154 L154 122"
+              strokeLinecap="butt"
             />
           </g>
         </svg>
