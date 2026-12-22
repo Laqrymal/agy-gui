@@ -144,10 +144,10 @@ export const PhysicsSculpture = React.memo(({
 
   const triggerManualAdvance = useCallback(() => {
     const staticMode = isMotionDisabled();
-    fastWipeRef.current = !staticMode;
+    fastWipeRef.current = !staticMode && !isArasaka;
     setState((prev) => {
       const next = pickNextFromDeck(prev.currentIndex);
-      if (staticMode) {
+      if (staticMode || isArasaka) {
         return {
           ...prev,
           currentIndex: next,
@@ -162,7 +162,7 @@ export const PhysicsSculpture = React.memo(({
         turnPos: 0,
       };
     });
-  }, [pickNextFromDeck]);
+  }, [pickNextFromDeck, isArasaka]);
 
   useEffect(() => {
     if (advanceSignal !== lastAdvanceSignalRef.current) {
@@ -203,7 +203,7 @@ export const PhysicsSculpture = React.memo(({
           nextTurnPos -= 2;
           if (!pausedRef.current) {
             const nextIdx = pickNextFromDeck(nextCurrent);
-            nextPrev = nextCurrent;
+            nextPrev = isArasaka ? null : nextCurrent;
             nextCurrent = nextIdx;
           }
         }
@@ -219,12 +219,12 @@ export const PhysicsSculpture = React.memo(({
     }, TICK_MS);
 
     return () => window.clearInterval(id);
-  }, [pickNextFromDeck, motionAllowed]);
+  }, [pickNextFromDeck, motionAllowed, isArasaka]);
 
   const currentSpec = catalog[state.currentIndex % catalog.length] ?? catalog[0];
   const prevSpec =
     state.prevIndex !== null ? (catalog[state.prevIndex % catalog.length] ?? null) : null;
-  const isWiping = prevSpec !== null && state.turnPos < 1;
+  const isWiping = !isArasaka && prevSpec !== null && state.turnPos < 1;
 
   useEffect(() => {
     onActiveSpecChange?.(currentSpec);
@@ -260,7 +260,7 @@ export const PhysicsSculpture = React.memo(({
         onClick={triggerManualAdvance}
       >
         <div className="sculpture-stack" aria-hidden="true">
-          {motionAllowed && (
+          {motionAllowed && !isArasaka && (
             <div className="cytus-scanline" style={{ top: `${scanTopPct}%` }}>
               <span className="cytus-scan-cap left">├</span>
               <span className="cytus-scan-beam" />
@@ -268,10 +268,17 @@ export const PhysicsSculpture = React.memo(({
             </div>
           )}
 
-          <pre className="sculpture-pre">
+          <pre key={isArasaka ? currentSpec.id : 'scan'} className="sculpture-pre">
             {lines.map((line, r) => {
               const dist = Math.abs(r - activeRow);
-              const lit = !motionAllowed ? 'base' : dist === 0 ? 'peak' : dist === 1 ? 'near' : 'base';
+              const lit =
+                !motionAllowed || isArasaka
+                  ? 'base'
+                  : dist === 0
+                    ? 'peak'
+                    : dist === 1
+                      ? 'near'
+                      : 'base';
               return (
                 <span key={r} className="sculpture-row" data-lit={lit}>
                   {line}

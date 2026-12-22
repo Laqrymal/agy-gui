@@ -1109,39 +1109,39 @@
   font-weight: 800;
 }
 
-/* Live PhysicsSculpture in crimson + silver scan-peak */
+/* Live shaded block/ASCII Arasaka animations — no scan line */
 [data-theme='arasaka'] .observatory-open {
   border: none;
   background: transparent;
 }
 
 [data-theme='arasaka'] .sculpture-pre {
-  color: #b82231;
-  text-shadow: 0 0 6px rgba(184, 24, 39, 0.4);
+  color: #d42032;
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 6px rgba(184, 24, 39, 0.44);
 }
 
 [data-theme='arasaka'] .sculpture-row[data-lit='base'] {
-  color: #b82231;
-  opacity: 0.86;
+  color: #d42032;
+  opacity: 0.96;
 }
 
-[data-theme='arasaka'] .sculpture-row[data-lit='near'] {
-  color: #e03c4c;
-  opacity: 1;
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme='arasaka'] .app-shell:not([data-fx='off']) .sculpture-pre {
+    animation: arasaka-holo-swap 280ms ease-out;
+  }
 }
 
-[data-theme='arasaka'] .sculpture-row[data-lit='peak'] {
-  color: #f5f5f5;
-  opacity: 1;
-  text-shadow: 0 0 8px rgba(196, 27, 43, 0.9);
-}
-
-[data-theme='arasaka'] .cytus-scan-beam {
-  background: linear-gradient(90deg, transparent, rgba(196, 27, 43, 0.72), transparent);
-}
-
-[data-theme='arasaka'] .cytus-scan-cap {
-  color: #c41b2b;
+@keyframes arasaka-holo-swap {
+  from {
+    opacity: 0.18;
+    filter: brightness(1.35);
+  }
+  to {
+    opacity: 1;
+    filter: brightness(1);
+  }
 }
 
 /* Crimson laser-projected Gemini Portrait + Breathing Arasaka Mon & Broken Arcs */

@@ -48,6 +48,10 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
     (await page.locator('.arasaka-hud-sec-label').first().innerText()).includes('ARASAKA MON'),
     'ARASAKA upper-right HUD should lead with the 3D Arasaka Mon sculpture'
   );
+  assert.equal(await page.locator('.observatory-open .cytus-scanline').count(), 0, 'ARASAKA should remove the scan line over the right-panel animation');
+  assert.equal(await page.locator('.observatory-open .sculpture-row[data-lit="peak"]').count(), 0, 'ARASAKA should not render a moving peak highlight band');
+  await page.locator('.sculpture-open-canvas').click();
+  await page.waitForFunction(() => !document.querySelector('.arasaka-hud-sec-label')?.textContent?.includes('ARASAKA MON'));
 
   const colors = await page.evaluate(() => {
     const shellBg = getComputedStyle(document.querySelector('.app-shell')).backgroundColor;

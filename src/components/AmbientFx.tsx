@@ -113,7 +113,7 @@ export const BootSequence: React.FC<BootSequenceProps> = ({
     ? [
         ['ice', 'blackwall perimeter · active'],
         ['optic', 'kiroshi mk.4 · hud calibrated'],
-        ['engram', 'mikoshi neural deck · 20 tactical holos'],
+        ['engram', 'mikoshi neural deck · 12 tactical holos'],
         ['stage', '12 arasaka protocols · 6-dot telemetry'],
         ['bridge', 'agy acp · loopback 127.0.0.1'],
         ['node', shortCwd],
