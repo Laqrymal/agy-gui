@@ -47,10 +47,16 @@ const DEFAULT_SETTINGS: AgySettingsData = {
   plugins: [],
 };
 
-const THEME_OPTIONS: Array<{ id: ThemeId; label: string }> = [
-  { id: 'obsidian-amber', label: 'amber' },
-  { id: 'chalkboard-light', label: 'paper' },
-  { id: 'arasaka', label: 'arasaka' },
+const THEME_OPTIONS: Array<{
+  id: ThemeId;
+  label: string;
+  bg: string;
+  accent: string;
+  secondary: string;
+}> = [
+  { id: 'obsidian-amber', label: 'amber', bg: '#0c0b09', accent: '#e0a458', secondary: '#70c0ba' },
+  { id: 'chalkboard-light', label: 'paper', bg: '#f2efe7', accent: '#b34e2a', secondary: '#3a6c8e' },
+  { id: 'arasaka', label: 'arasaka', bg: '#050505', accent: '#c41b2b', secondary: '#d4d4d4' },
 ];
 
 const WIDTH_OPTIONS: Array<{ id: ConversationWidth; label: string }> = [
@@ -906,16 +912,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="settings-row-label">Color Palette</div>
                       <div className="settings-row-desc">TUI phosphor theme (/theme)</div>
                     </div>
-                    <div className="settings-seg">
+                    <div className="settings-theme-swatches" role="group" aria-label="Color palette">
                       {THEME_OPTIONS.map((t) => (
                         <button
                           key={t.id}
                           type="button"
-                          className="settings-seg-btn"
+                          aria-pressed={theme === t.id}
+                          className="settings-theme-card"
                           data-active={theme === t.id}
                           onClick={() => onSelectTheme(t.id)}
                         >
-                          {t.label}
+                          <span
+                            className="settings-theme-chip"
+                            style={{ background: t.bg, borderColor: t.accent }}
+                            aria-hidden="true"
+                          >
+                            <span style={{ background: t.accent }} />
+                            <span style={{ background: t.secondary }} />
+                          </span>
+                          <span className="settings-theme-name">{t.label}</span>
                         </button>
                       ))}
                     </div>

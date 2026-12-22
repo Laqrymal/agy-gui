@@ -6212,6 +6212,58 @@ textarea:focus-visible {
   border-color: var(--active-mode-color);
 }
 
+.settings-theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.settings-theme-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px 4px 6px;
+  border: 1px solid var(--border-default);
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.settings-theme-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+  color: var(--fg-primary);
+}
+
+.settings-theme-card[data-active='true'] {
+  border-color: var(--accent-bright);
+  background: var(--accent-soft);
+  color: var(--fg-primary);
+  font-weight: 700;
+}
+
+.settings-theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border: 1px solid transparent;
+}
+
+.settings-theme-chip > span {
+  display: block;
+  width: 6px;
+  height: 6px;
+}
+
+.settings-theme-name {
+  white-space: nowrap;
+}
+
 .settings-override-tag {
   font-size: 10px;
   padding: 1px 5px;
