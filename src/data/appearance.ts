@@ -1,6 +1,7 @@
-import type { AppearancePreferences, ConversationWidth, FontMode, ThemeId } from '../types/acp.js';
+import type { AppearancePreferences, ConversationWidth, FontMode, Locale, ThemeId } from '../types/acp.js';
 
 export const THEMES: ThemeId[] = ['obsidian-amber', 'chalkboard-light', 'arasaka'];
+export const LOCALES: Locale[] = ['en', 'zh'];
 const FONT_MODES: FontMode[] = ['tui-mono', 'hybrid-prose'];
 const WIDTHS: ConversationWidth[] = ['compact', 'standard', 'wide', 'full'];
 const EFFECTS: AppearancePreferences['fxLevel'][] = ['full', 'calm', 'off'];
@@ -8,6 +9,7 @@ export const MIN_TEXT_OPACITY = 25;
 export const MIN_INTERFACE_OPACITY = 25;
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
+  language: 'en',
   theme: 'obsidian-amber', fontMode: 'tui-mono', textFont: 'Maple Mono Normal',
   codeFont: 'JetBrains Mono', fontSize: 13, textColor: null, textOpacity: 100,
   interfaceOpacity: 100, backdropBlur: 0,
@@ -67,6 +69,7 @@ export function parseAppearance(raw: unknown): Partial<AppearancePreferences> {
   const result: Partial<AppearancePreferences> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
   const values = raw as Record<string, unknown>;
+  if (LOCALES.includes(values.language as Locale)) result.language = values.language as Locale;
   if (THEMES.includes(values.theme as ThemeId)) result.theme = values.theme as ThemeId;
   if (FONT_MODES.includes(values.fontMode as FontMode)) result.fontMode = values.fontMode as FontMode;
   if (WIDTHS.includes(values.conversationWidth as ConversationWidth)) {

@@ -28,6 +28,7 @@ import { useSidebarMotion } from './hooks/useSidebarMotion';
 import { useTokenRate } from './hooks/useTokenRate';
 import { useAppearance } from './hooks/useAppearance';
 import { useWindowFocused } from './components/TerminalWidgets';
+import { LocaleProvider } from './i18n';
 import { DEFAULT_APPEARANCE, resolveTextColorForTheme, THEMES, windowLayers } from './data/appearance';
 import {
   isStandaloneWorkspacePath,
@@ -47,6 +48,7 @@ import type {
   AuthStatusResponse,
   ConversationWidth,
   InspectorTab,
+  Locale,
   QueuedMessagePolicy,
   QuoteItem,
   SlashCommandItem,
@@ -69,7 +71,7 @@ function buildTextFontStack(primary: string): string {
   const extras = clean.startsWith('Maple Mono')
     ? `, '${clean} CN', '${clean} NF CN'`
     : `, 'Maple Mono Normal CN'`;
-  return `${quoteFont(clean)}${extras}, 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace`;
+  return `${quoteFont(clean)}${extras}, 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, 'PingFang SC', 'Hiragino Sans GB', monospace`;
 }
 
 function buildCodeFontStack(primary: string): string {
@@ -164,10 +166,12 @@ export const App: React.FC = () => {
   const [queuedPolicy, setQueuedPolicy] = useState<QueuedMessagePolicy>('next-invocation');
   const [gitRefreshSignal, setGitRefreshSignal] = useState(0);
   const bumpGitRefresh = useCallback(() => setGitRefreshSignal((n) => n + 1), []);
-  const { theme, fontMode, textFont, codeFont, fontSize, textColor, textOpacity, conversationWidth, crtEnabled, fxLevel } = appearance;
+  const { language, theme, fontMode, textFont, codeFont, fontSize, textColor, textOpacity, conversationWidth, crtEnabled, fxLevel } = appearance;
   const [bootSignal, setBootSignal] = useState(0);
   const themeRef = useRef(theme);
   themeRef.current = theme;
+  const languageRef = useRef(language);
+  languageRef.current = language;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [hideLaunchFolder, setHideLaunchFolder] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(() =>
@@ -368,6 +372,12 @@ export const App: React.FC = () => {
     document.documentElement.setAttribute('data-theme', theme);
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
+    document.documentElement.setAttribute('data-locale', language);
+    window.agyDesktop?.setLocale?.(language);
+  }, [language]);
+
   // Restore durable GUI state without delaying the first render.
   useEffect(() => {
     let cancelled = false;
@@ -554,6 +564,18 @@ export const App: React.FC = () => {
     },
     [updateAppearance]
   );
+
+  const selectLanguage = useCallback(
+    (next: Locale) => {
+      if (next === languageRef.current) return;
+      updateAppearance({ language: next });
+    },
+    [updateAppearance]
+  );
+
+  const toggleLanguage = useCallback(() => {
+    updateAppearance({ language: languageRef.current === 'zh' ? 'en' : 'zh' });
+  }, [updateAppearance]);
 
   const cycleTheme = useCallback(() => {
     const next = THEMES[(THEMES.indexOf(themeRef.current) + 1) % THEMES.length];
@@ -867,6 +889,19 @@ export const App: React.FC = () => {
           cycleTheme();
           return true;
         }
+        case 'lang':
+        case 'language': {
+          if (argLower === 'zh' || argLower === 'zh-cn' || argLower === 'cn' || argLower === 'chinese' || arg === '中文') {
+            selectLanguage('zh');
+            return true;
+          }
+          if (argLower === 'en' || argLower === 'en-us' || argLower === 'english' || arg === '英文') {
+            selectLanguage('en');
+            return true;
+          }
+          toggleLanguage();
+          return true;
+        }
         case 'width': {
           const widthMap: Record<string, ConversationWidth> = {
             compact: 'compact',
@@ -945,9 +980,11 @@ export const App: React.FC = () => {
       replayBoot,
       selectConversationWidth,
       selectFxLevel,
+      selectLanguage,
       selectTheme,
       toggleCrt,
       toggleFontMode,
+      toggleLanguage,
     ]
   );
 
@@ -1257,6 +1294,7 @@ export const App: React.FC = () => {
   );
 
   return (
+    <LocaleProvider locale={language}>
     <div
       className="app-shell"
       data-mode={currentMode}
@@ -1283,7 +1321,7 @@ export const App: React.FC = () => {
             <div className="login-checking">
               <span className="login-checking-brand">AGY</span>
               <span className="login-checking-sep">·</span>
-              <span className="login-checking-text">verifying session…</span>
+              <span className="login-checking-text">{language === 'zh' ? '正在验证登录状态…' : 'verifying session…'}</span>
             </div>
           </div>
         </>
@@ -1588,6 +1626,7 @@ export const App: React.FC = () => {
         hasSwarm={Boolean(acp.swarm)}
         onOpenSwarmBoard={() => openSwarmBoard()}
         onCycleTheme={cycleTheme}
+        onToggleLanguage={toggleLanguage}
         onToggleFont={toggleFontMode}
         onToggleCrt={toggleCrt}
         onCycleFx={cycleFx}
@@ -1608,6 +1647,8 @@ export const App: React.FC = () => {
         onSetConfig={handleSetConfig}
         theme={theme}
         onSelectTheme={selectTheme}
+        language={language}
+        onSelectLanguage={selectLanguage}
         fontMode={fontMode}
         onSelectFontMode={(next) => updateAppearance({ fontMode: next })}
         textFont={textFont}
@@ -1657,5 +1698,6 @@ export const App: React.FC = () => {
       />
       <ImageLightbox image={lightboxImage} onClose={() => setLightboxImage(null)} />
     </div>
+    </LocaleProvider>
   );
 };

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { AuthMethodInfo, AuthStatusResponse } from '../types/acp';
 import { PaneLock } from './AmbientFx';
 import { BlossomSpinner, DecodeText, TerminalShimmerText } from './TerminalWidgets';
+import { useI18n } from '../i18n';
 
 const ASCII_AGY_LOGIN = [
   ' █████╗  ██████╗ ██╗   ██╗',
@@ -50,6 +51,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onAuthenticated,
   onRecheck,
 }) => {
+  const { tr } = useI18n();
   const methods =
     status?.authMethods && status.authMethods.length > 0 ? status.authMethods : FALLBACK_METHODS;
 
@@ -161,15 +163,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               {checking ? (
                 <>
                   <BlossomSpinner />
-                  <TerminalShimmerText text="Checking existing session…" />
+                  <TerminalShimmerText text={tr('Checking existing session…', '正在检查现有登录状态…')} />
                 </>
               ) : status?.cliMissing ? (
                 <span style={{ color: 'var(--ansi-red)' }}>
-                  agy CLI not found in PATH — install Antigravity CLI first
+                  {tr('agy CLI not found in PATH — install Antigravity CLI first', '未在 PATH 中找到 agy CLI — 请先安装 Antigravity CLI')}
                 </span>
               ) : (
                 <span style={{ color: 'var(--fg-secondary)' }}>
-                  Not signed in · choose an official sign-in method
+                  {tr('Not signed in · choose an official sign-in method', '尚未登录 · 请选择官方登录方式')}
                 </span>
               )}
             </div>
@@ -203,7 +205,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     {m.description && <span className="login-method-desc">{m.description}</span>}
                   </span>
                   <span className="login-method-tail">
-                    {isBusy ? <BlossomSpinner /> : idx === 0 ? '[recommended]' : '[↵]'}
+                    {isBusy ? <BlossomSpinner /> : idx === 0 ? tr('[recommended]', '[推荐]') : '[↵]'}
                   </span>
                 </button>
 
@@ -232,7 +234,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       data-active="true"
                       disabled={Boolean(busyMethod) || Boolean(status?.cliMissing)}
                     >
-                      sign in
+                      {tr('sign in', '登录')}
                     </button>
                   </form>
                 )}
@@ -247,8 +249,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             <TerminalShimmerText
               text={
                 busyMethod === 'gemini-api-key'
-                  ? 'Verifying Gemini API key…'
-                  : 'Waiting for authentication in browser…'
+                  ? tr('Verifying Gemini API key…', '正在验证 Gemini API 密钥…')
+                  : tr('Waiting for authentication in browser…', '正在等待浏览器完成授权…')
               }
             />
           </div>
@@ -257,7 +259,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         {errorMsg && <div className="login-error">[err] {errorMsg}</div>}
 
         <div className="login-foot">
-          <span className="login-foot-hint">keys 1–{methods.length} to sign in</span>
+          <span className="login-foot-hint">{tr(`keys 1–${methods.length} to sign in`, `按数字键 1–${methods.length} 登录`)}</span>
           <div className="login-foot-actions">
             <button
               type="button"
@@ -265,7 +267,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               disabled={checking || Boolean(busyMethod)}
               onClick={() => void onRecheck()}
             >
-              [↻ re-check]
+              {tr('[↻ re-check]', '[↻ 重新检查]')}
             </button>
           </div>
         </div>

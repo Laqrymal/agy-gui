@@ -10,6 +10,7 @@ import { PaneLock } from './AmbientFx';
 import { ChatImageContext } from './ChatImage';
 import { ImageLightbox, type Picture } from './ImageLightbox';
 import { MessageMarkdown } from './MessageBlock';
+import { useI18n } from '../i18n';
 
 const WORKER_TONES = [
   'var(--ansi-cyan)',
@@ -121,12 +122,13 @@ export const SwarmStatusStrip: React.FC<SwarmStatusStripProps> = ({
   onToggleSidePanel,
   onOpenBoard,
 }) => {
+  const { tr } = useI18n();
   const latestPost = swarm.posts.length > 0 ? swarm.posts[swarm.posts.length - 1] : null;
   const workingMembers = useMemo(
     () => swarm.members.filter((m) => m.state === 'working'),
     [swarm.members]
   );
-  const title = swarm.title || swarm.plan?.goalTitle || 'active swarm';
+  const title = swarm.title || swarm.plan?.goalTitle || tr('active swarm', '实时蜂群');
 
   return (
     <div
@@ -151,14 +153,14 @@ export const SwarmStatusStrip: React.FC<SwarmStatusStripProps> = ({
             className="swarm-count-working"
             data-nonzero={swarm.counts.working > 0 ? 'true' : 'false'}
           >
-            {swarm.counts.working} working
+            {tr(`${swarm.counts.working} working`, `${swarm.counts.working} 工作中`)}
           </span>
           <span className="swarm-strip-dot" aria-hidden="true">·</span>
-          <span className="swarm-count-waiting">{swarm.counts.waiting} waiting</span>
+          <span className="swarm-count-waiting">{tr(`${swarm.counts.waiting} waiting`, `${swarm.counts.waiting} 等待中`)}</span>
           {swarm.counts.totalPosts > 0 && (
             <>
               <span className="swarm-strip-dot" aria-hidden="true">·</span>
-              <span className="swarm-count-posts">{swarm.counts.totalPosts} posts</span>
+              <span className="swarm-count-posts">{tr(`${swarm.counts.totalPosts} posts`, `${swarm.counts.totalPosts} 条消息`)}</span>
             </>
           )}
         </span>
@@ -185,12 +187,12 @@ export const SwarmStatusStrip: React.FC<SwarmStatusStripProps> = ({
       ) : workingMembers.length > 0 ? (
         <div className="swarm-strip-latest swarm-strip-latest-static">
           <span className="swarm-strip-preview">
-            active: {workingMembers.map((m) => `@${m.name}`).join(', ')}
+            {tr('active:', '运行中:')} {workingMembers.map((m) => `@${m.name}`).join(', ')}
           </span>
         </div>
       ) : (
         <div className="swarm-strip-latest swarm-strip-latest-static">
-          <span className="swarm-strip-preview">board ready — waiting for posts</span>
+          <span className="swarm-strip-preview">{tr('board ready — waiting for posts', '消息板已就绪 — 等待成员发言')}</span>
         </div>
       )}
 
@@ -200,17 +202,17 @@ export const SwarmStatusStrip: React.FC<SwarmStatusStripProps> = ({
           className="quiet-link swarm-strip-btn"
           data-active={inspectorTabActive}
           onClick={onToggleSidePanel}
-          title="Toggle side-by-side Swarm inspector panel"
+          title={tr('Toggle side-by-side Swarm inspector panel', '切换右侧 Swarm 面板')}
         >
-          [panel]
+          {tr('[panel]', '[侧栏]')}
         </button>
         <button
           type="button"
           className="quiet-link swarm-strip-btn swarm-strip-btn-primary"
           onClick={() => onOpenBoard()}
-          title="Open full-screen live Swarm Board (⌥S)"
+          title={tr('Open full-screen live Swarm Board (⌥S)', '打开全屏实时 Swarm 面板 (⌥S)')}
         >
-          [board ⌥S]
+          {tr('[board ⌥S]', '[面板 ⌥S]')}
         </button>
       </div>
     </div>
@@ -234,6 +236,7 @@ export const SwarmSidePanel: React.FC<SwarmSidePanelProps> = ({
   onOpenBoard,
   onOpenMember,
 }) => {
+  const { tr } = useI18n();
   const [filterMember, setFilterMember] = useState<string | null>(null);
 
   useEffect(() => {
@@ -264,16 +267,16 @@ export const SwarmSidePanel: React.FC<SwarmSidePanelProps> = ({
   if (!swarm) {
     return (
       <div className="swarm-side-empty">
-        <div className="swarm-side-empty-title">── NO ACTIVE SWARM</div>
+        <div className="swarm-side-empty-title">{tr('── NO ACTIVE SWARM', '── 暂无活跃蜂群')}</div>
         <div className="swarm-side-empty-body">
-          Start a swarm in this session with <code>/swarm &lt;goal&gt;</code>. When active, live
-          worker status, plan threads, and board posts appear here automatically.
+          {tr('Start a swarm in this session with ', '在此会话中使用 ')}<code>/swarm &lt;goal&gt;</code>
+          {tr('. When active, live worker status, plan threads, and board posts appear here automatically.', ' 启动蜂群协作。运行期间成员状态、计划线程与消息板会自动显示在此处。')}
         </div>
       </div>
     );
   }
 
-  const title = swarm.title || swarm.plan?.goalTitle || 'Active Swarm';
+  const title = swarm.title || swarm.plan?.goalTitle || tr('Active Swarm', '活跃蜂群');
   const active = isSwarmActive(swarm);
 
   return (
@@ -288,26 +291,26 @@ export const SwarmSidePanel: React.FC<SwarmSidePanelProps> = ({
           <span className="swarm-side-title" title={title}>
             {title}
           </span>
-          {!active && <span className="swarm-ended-tag">ended</span>}
+          {!active && <span className="swarm-ended-tag">{tr('ended', '已结束')}</span>}
           <button
             type="button"
             className="quiet-link swarm-side-expand-btn"
             onClick={() => onOpenBoard()}
-            title="Open full-screen 3-pane Swarm Board (⌥S)"
+            title={tr('Open full-screen 3-pane Swarm Board (⌥S)', '打开全屏三栏 Swarm 面板 (⌥S)')}
           >
-            [board ⌥S]
+            {tr('[board ⌥S]', '[面板 ⌥S]')}
           </button>
         </div>
         <div className="swarm-side-summary">
           <span>{formatSwarmCounts(swarm)}</span>
           <span>·</span>
-          <span>{swarm.counts.totalPosts} posts</span>
+          <span>{tr(`${swarm.counts.totalPosts} posts`, `${swarm.counts.totalPosts} 条消息`)}</span>
         </div>
       </div>
 
       {swarm.plan && (swarm.plan.goalLine || swarm.plan.threads.length > 0) && (
         <div className="swarm-side-section swarm-side-plan">
-          <div className="swarm-side-section-head">── PLAN</div>
+          <div className="swarm-side-section-head">{tr('── PLAN', '── 计划')}</div>
           {swarm.plan.goalLine && (
             <div className="swarm-side-goal">{swarm.plan.goalLine}</div>
           )}
@@ -352,14 +355,14 @@ export const SwarmSidePanel: React.FC<SwarmSidePanelProps> = ({
 
       <div className="swarm-side-section">
         <div className="swarm-side-section-head">
-          <span>── ROSTER ({swarm.members.length})</span>
+          <span>{tr(`── ROSTER (${swarm.members.length})`, `── 成员 (${swarm.members.length})`)}</span>
           {filterMember && (
             <button
               type="button"
               className="quiet-link swarm-filter-clear"
               onClick={() => setFilterMember(null)}
             >
-              [all]
+              {tr('[all]', '[全部]')}
             </button>
           )}
         </div>
@@ -432,12 +435,12 @@ export const SwarmSidePanel: React.FC<SwarmSidePanelProps> = ({
       <div className="swarm-side-section swarm-side-posts-section">
         <div className="swarm-side-section-head">
           <span>
-            ── BOARD ({recentPosts.length}
+            {tr('── BOARD', '── 消息板')} ({recentPosts.length}
             {filterMember ? ` · @${filterMember}` : ''})
           </span>
         </div>
         {recentPosts.length === 0 ? (
-          <div className="swarm-side-empty-posts">No matching board posts yet.</div>
+          <div className="swarm-side-empty-posts">{tr('No matching board posts yet.', '暂无匹配的消息。')}</div>
         ) : (
           <div className="swarm-side-posts">
             {recentPosts.map((post) => (
@@ -499,6 +502,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
   onClose,
   onOpenMember,
 }) => {
+  const { tr } = useI18n();
   const presence = usePresence(open && Boolean(swarm), 140);
   const [filterMember, setFilterMember] = useState<string | null>(null);
   const [kindFilter, setKindFilter] = useState<'all' | 'post' | 'brief'>('all');
@@ -812,7 +816,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
             <span className="swarm-board-title" title={title}>
               {title}
             </span>
-            {!active && <span className="swarm-ended-tag">ended</span>}
+            {!active && <span className="swarm-ended-tag">{tr('ended', '已结束')}</span>}
           </div>
 
           <div className="swarm-board-header-right">
@@ -821,18 +825,18 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                 className="swarm-count-working"
                 data-nonzero={swarm.counts.working > 0 ? 'true' : 'false'}
               >
-                {swarm.counts.working} working
+                {tr(`${swarm.counts.working} working`, `${swarm.counts.working} 工作中`)}
               </span>
               <span className="swarm-strip-dot">·</span>
-              <span className="swarm-count-waiting">{swarm.counts.waiting} waiting</span>
+              <span className="swarm-count-waiting">{tr(`${swarm.counts.waiting} waiting`, `${swarm.counts.waiting} 等待中`)}</span>
               {swarm.counts.killed > 0 && (
                 <>
                   <span className="swarm-strip-dot">·</span>
-                  <span className="swarm-count-killed">{swarm.counts.killed} killed</span>
+                  <span className="swarm-count-killed">{tr(`${swarm.counts.killed} killed`, `${swarm.counts.killed} 已终止`)}</span>
                 </>
               )}
               <span className="swarm-strip-dot">·</span>
-              <span>{swarm.counts.totalPosts} posts</span>
+              <span>{tr(`${swarm.counts.totalPosts} posts`, `${swarm.counts.totalPosts} 条消息`)}</span>
             </span>
 
             {hasPlan && (
@@ -841,9 +845,9 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                 className="quiet-link swarm-header-btn"
                 data-active={planExpanded}
                 onClick={() => setPlanExpanded((v) => !v)}
-                title="Toggle plan and threads overview"
+                title={tr('Toggle plan and threads overview', '展开 / 收起计划与线程概览')}
               >
-                [plan]
+                {tr('[plan]', '[计划]')}
               </button>
             )}
 
@@ -852,9 +856,9 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
               className="quiet-link swarm-header-btn"
               data-active={followNewest}
               onClick={toggleFollowNewest}
-              title="Auto-follow newest board posts (f)"
+              title={tr('Auto-follow newest board posts (f)', '自动跟随最新消息 (f)')}
             >
-              [follow {followNewest ? 'on' : 'off'}]
+              {tr(`[follow ${followNewest ? 'on' : 'off'}]`, `[跟随: ${followNewest ? '开' : '关'}]`)}
             </button>
 
             <button
@@ -918,14 +922,14 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
           {/* Pane 1: Roster */}
           <section className="swarm-pane swarm-pane-roster" aria-label="Swarm roster">
             <div className="swarm-pane-head">
-              <span>ROSTER ({swarm.members.length})</span>
+              <span>{tr(`ROSTER (${swarm.members.length})`, `成员 (${swarm.members.length})`)}</span>
               {filterMember && (
                 <button
                   type="button"
                   className="quiet-link swarm-filter-clear"
                   onClick={() => setFilterMember(null)}
                 >
-                  [clear]
+                  {tr('[clear]', '[清除]')}
                 </button>
               )}
             </div>
@@ -936,7 +940,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                 data-selected={filterMember === null}
                 onClick={() => setFilterMember(null)}
               >
-                <span>all members</span>
+                <span>{tr('all members', '全部成员')}</span>
                 <span className="swarm-roster-count">{swarm.counts.totalPosts}</span>
               </button>
 
@@ -1008,7 +1012,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
           <section className="swarm-pane swarm-pane-feed" aria-label="Swarm board posts">
             <div className="swarm-pane-head">
               <span>
-                POSTS ({filteredPosts.length}
+                {tr('POSTS', '消息')} ({filteredPosts.length}
                 {filterMember ? ` · @${filterMember}` : ''})
               </span>
               <div className="swarm-kind-tabs">
@@ -1020,7 +1024,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                     data-active={kindFilter === k}
                     onClick={() => setKindFilter(k)}
                   >
-                    {k}
+                    {k === 'all' ? tr('all', '全部') : k === 'post' ? tr('post', '发言') : tr('brief', '任务书')}
                   </button>
                 ))}
               </div>
@@ -1029,8 +1033,8 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
               {filteredPosts.length === 0 ? (
                 <div className="swarm-pane-empty">
                   {filterMember
-                    ? `No board posts from or mentioning @${filterMember}.`
-                    : 'No board posts yet.'}
+                    ? tr(`No board posts from or mentioning @${filterMember}.`, `暂无来自或提及 @${filterMember} 的消息。`)
+                    : tr('No board posts yet.', '暂无消息板内容。')}
                 </div>
               ) : (
                 filteredPosts.map((post, idx) => {
@@ -1120,12 +1124,12 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                       onClick={() => handleCopyPost(selectedPost)}
                       title="Copy post markdown"
                     >
-                      {copiedSeq === selectedPost.seq ? '[copied]' : '[copy]'}
+                      {copiedSeq === selectedPost.seq ? tr('[copied]', '[已复制]') : tr('[copy]', '[复制]')}
                     </button>
                   </div>
                 </>
               ) : (
-                <span>MESSAGE</span>
+                <span>{tr('MESSAGE', '消息正文')}</span>
               )}
             </div>
             <div className="swarm-pane-scroll swarm-reader-scroll">
@@ -1133,7 +1137,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                 <>
                   {selectedPost.mentions.length > 0 && (
                     <div className="swarm-reader-mentions">
-                      <span className="swarm-reader-mentions-label">mentions:</span>
+                      <span className="swarm-reader-mentions-label">{tr('mentions:', '提及:')}</span>
                       {selectedPost.mentions.map((m) => (
                         <button
                           key={m}
@@ -1142,7 +1146,7 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                           onClick={() =>
                             setFilterMember((cur) => (cur === m ? null : m))
                           }
-                          title={`Filter posts by @${m}`}
+                          title={tr(`Filter posts by @${m}`, `按 @${m} 筛选消息`)}
                         >
                           @{m}
                         </button>
@@ -1156,15 +1160,15 @@ export const SwarmBoardModal: React.FC<SwarmBoardModalProps> = ({
                   </div>
                 </>
               ) : (
-                <div className="swarm-pane-empty">Select a post to read its full message.</div>
+                <div className="swarm-pane-empty">{tr('Select a post to read its full message.', '选择一条消息以查看完整正文。')}</div>
               )}
             </div>
           </section>
         </div>
 
         <div className="swarm-board-footer">
-          <span>j/k or ↑/↓ navigate · [/] prev/next · f follow newest · click @member to filter</span>
-          <span>live watching board.jsonl · members.json · plan.json</span>
+          <span>{tr('j/k or ↑/↓ navigate · [/] prev/next · f follow newest · click @member to filter', 'j/k 或 ↑/↓ 导航 · [/] 上下条 · f 自动跟随 · 点击 @成员 筛选')}</span>
+          <span>{tr('live watching board.jsonl · members.json · plan.json', '实时监听 board.jsonl · members.json · plan.json')}</span>
         </div>
       </div>
       <ImageLightbox image={previewPicture} onClose={() => setPreviewPicture(null)} />

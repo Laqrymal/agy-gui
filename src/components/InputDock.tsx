@@ -28,6 +28,7 @@ import { SlashMenu } from './SlashMenu';
 import { aliveWorkerCount, isSwarmActive } from './SwarmBoard';
 import { ActivityWaveform, DecodeText } from './TerminalWidgets';
 import { clampValue, PANEL_LIMITS } from '../hooks/usePanelLayout';
+import { useI18n } from '../i18n';
 
 interface InputDockProps {
   theme?: ThemeId;
@@ -87,6 +88,7 @@ const PARAMETERIZED_TUI_COMMANDS = new Set([
   'effort',
   'mode',
   'theme',
+  'lang',
   'width',
   'fx',
   'workspace',
@@ -176,6 +178,7 @@ export const InputDock: React.FC<InputDockProps> = ({
   const [pingCommand, setPingCommand] = useState<{ name: string; seq: number } | null>(null);
   const killTimersRef = useRef<Map<string, number>>(new Map());
   const [composing, setComposing] = useState(false);
+  const { tr } = useI18n();
 
   useEffect(() => {
     const timers = killTimersRef.current;
@@ -711,18 +714,18 @@ export const InputDock: React.FC<InputDockProps> = ({
         <div className="dock-queue-tray" role="region" aria-label="Queued messages">
           <div className="dock-queue-head">
             <span className="dock-queue-label tabular">
-              ── QUEUED ({queuedPrompts.length})
+              {tr(`── QUEUED (${queuedPrompts.length})`, `── 排队中 (${queuedPrompts.length})`)}
             </span>
-            <span className="dock-queue-hint">↑ edit last</span>
+            <span className="dock-queue-hint">{tr('↑ edit last', '↑ 编辑上一条')}</span>
             {onToggleQueuedPolicy && (
               <button
                 type="button"
                 className="dock-queue-mode-btn"
                 data-mode={queuedPolicy}
                 onClick={onToggleQueuedPolicy}
-                title="Toggle mid-turn delivery mode (Option+M)"
+                title={tr('Toggle mid-turn delivery mode (Option+M)', '切换中途发送模式 (Option+M)')}
               >
-                [{queuedPolicy === 'send-immediately' ? 'immediate' : 'next turn'} · ⌥M]
+                [{queuedPolicy === 'send-immediately' ? tr('immediate', '立即插入') : tr('next turn', '下一轮')} · ⌥M]
               </button>
             )}
           </div>
@@ -790,7 +793,7 @@ export const InputDock: React.FC<InputDockProps> = ({
                         onClick={() => onEditQueuedPrompt(item.id)}
                         aria-label={`Edit queued message ${idx + 1}`}
                       >
-                        [edit]
+                        {tr('[edit]', '[编辑]')}
                       </button>
                     )}
                     {onRemoveQueuedPrompt && (
@@ -943,16 +946,16 @@ export const InputDock: React.FC<InputDockProps> = ({
                 selectedCommands.length > 0
                   ? isStreaming
                     ? queuedPolicy === 'send-immediately'
-                      ? 'Add note… (Enter steers)'
-                      : 'Add note… (Enter queues)'
-                    : 'Add instructions… (Enter sends)'
+                      ? tr('Add note… (Enter steers)', '补充说明…（Enter 立即插入）')
+                      : tr('Add note… (Enter queues)', '补充说明…（Enter 加入队列）')
+                    : tr('Add instructions… (Enter sends)', '补充指令…（Enter 发送）')
                   : isStreaming
                     ? queuedPolicy === 'send-immediately'
-                      ? '  Steer turn… (Enter send · ⌥M queue · Esc stop)'
-                      : '  Queue follow-up… (Enter queue · ⌥M steer · Esc stop)'
+                      ? tr('  Steer turn… (Enter send · ⌥M queue · Esc stop)', '  中途引导…（Enter 发送 · ⌥M 排队 · Esc 停止）')
+                      : tr('  Queue follow-up… (Enter queue · ⌥M steer · Esc stop)', '  排队追问…（Enter 排队 · ⌥M 立即插入 · Esc 停止）')
                     : theme === 'arasaka'
-                      ? '  Enter directive… (/ skills · @ files · drop image)'
-                      : '  Message Antigravity… (/ commands · @ file · drop image)'
+                      ? tr('  Enter directive… (/ skills · @ files · drop image)', '  输入指令…（/ 技能 · @ 文件 · 拖入图片）')
+                      : tr('  Message Antigravity… (/ commands · @ file · drop image)', '  向 Antigravity 发送消息…（/ 命令 · @ 文件 · 拖入图片）')
               }
               onChange={(e) => {
                 if (historyCursor !== -1) {
@@ -1026,7 +1029,7 @@ export const InputDock: React.FC<InputDockProps> = ({
             type="button"
             className="quiet-link"
             onClick={() => fileInputRef.current?.click()}
-            title="Attach image or file"
+            title={tr('Attach image or file', '附加图片或文件')}
             aria-label="Attach file"
           >
             [+]
@@ -1044,8 +1047,8 @@ export const InputDock: React.FC<InputDockProps> = ({
                   disabled={blockedSubmitStatus}
                   title={
                     queuedPolicy === 'send-immediately'
-                      ? 'Steer active turn now (Enter · ⌥M to toggle mode)'
-                      : 'Queue for next turn (Enter · ⌥M to toggle mode)'
+                      ? tr('Steer active turn now (Enter · ⌥M to toggle mode)', '立即插入当前回复（Enter · ⌥M 切换模式）')
+                      : tr('Queue for next turn (Enter · ⌥M to toggle mode)', '加入下一轮队列（Enter · ⌥M 切换模式）')
                   }
                 >
                   {queuedPolicy === 'send-immediately' ? '[⚡ ↵]' : '[+q ↵]'}
@@ -1056,9 +1059,9 @@ export const InputDock: React.FC<InputDockProps> = ({
                 className="dock-stop-btn"
                 onClick={onCancel}
                 disabled={Boolean(submitStatus)}
-                title="Stop (Esc)"
+                title={tr('Stop (Esc)', '停止 (Esc)')}
               >
-                [esc: stop]
+                {tr('[esc: stop]', '[esc: 停止]')}
               </button>
             </>
           ) : (
@@ -1068,9 +1071,9 @@ export const InputDock: React.FC<InputDockProps> = ({
                 className="dock-send-btn"
                 onClick={triggerSubmit}
                 disabled={blockedSubmitStatus}
-                title="Send (Enter)"
+                title={tr('Send (Enter)', '发送 (Enter)')}
               >
-                {theme === 'arasaka' ? '↵ SEND' : '[↵]'}
+                {theme === 'arasaka' ? tr('↵ SEND', '↵ 发送') : '[↵]'}
               </button>
             )
           )}
@@ -1084,10 +1087,14 @@ export const InputDock: React.FC<InputDockProps> = ({
             type="button"
             className="status-mode-btn"
             onClick={onCycleMode}
-            title="Cycle execution mode (Shift+Tab)"
+            title={tr('Cycle execution mode (Shift+Tab)', '切换执行模式 (Shift+Tab)')}
           >
             <DecodeText
-              text={MODE_LABELS[currentMode] || currentMode.toUpperCase()}
+              text={
+                currentMode === 'unknown'
+                  ? tr('-- MODE UNAVAILABLE --', '-- 模式不可用 --')
+                  : MODE_LABELS[currentMode] || currentMode.toUpperCase()
+              }
               trigger={modeSweepKey}
             />
           </button>
@@ -1226,9 +1233,9 @@ export const InputDock: React.FC<InputDockProps> = ({
             className="quiet-link"
             data-active={inspectorTab === 'usage'}
             onClick={() => onSelectInspector(inspectorTab === 'usage' ? 'scope' : 'usage')}
-            title="Account quota (/usage)"
+            title={tr('Account quota (/usage)', '账户配额 (/usage)')}
           >
-            usage
+            {tr('usage', '配额')}
           </button>
 
           <button
@@ -1240,13 +1247,16 @@ export const InputDock: React.FC<InputDockProps> = ({
             onClick={() => onSelectInspector(inspectorTab === 'context' ? 'scope' : 'context')}
             title={
               isCompacting
-                ? 'Compacting context window…'
+                ? tr('Compacting context window…', '正在压缩上下文窗口…')
                 : isCompacted
-                  ? `Context compacted${prevUsagePct !== null ? ` (was ${prevUsagePct.toFixed(1)}%)` : ''} — exact size updates on next message`
-                  : 'Context window (/context)'
+                  ? tr(
+                      `Context compacted${prevUsagePct !== null ? ` (was ${prevUsagePct.toFixed(1)}%)` : ''} — exact size updates on next message`,
+                      `上下文已压缩${prevUsagePct !== null ? `（原 ${prevUsagePct.toFixed(1)}%）` : ''} — 下条消息后更新精确占用`,
+                    )
+                  : tr('Context window (/context)', '上下文窗口 (/context)')
             }
           >
-            {isCompacting ? 'compacting…' : isCompacted ? 'compacted' : `${usagePct.toFixed(1)}%`}
+            {isCompacting ? tr('compacting…', '压缩中…') : isCompacted ? tr('compacted', '已压缩') : `${usagePct.toFixed(1)}%`}
           </button>
 
           {inspectorTab === null && (

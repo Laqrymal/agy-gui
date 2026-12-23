@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { TurnProcessSummary } from '../data/turnFold';
+import { useI18n } from '../i18n';
 import { FoldBody } from './FoldBody';
 
 interface TurnProcessFoldProps {
@@ -27,6 +28,7 @@ export const TurnProcessFold = React.memo(({
   globalExpanded,
   children,
 }: TurnProcessFoldProps) => {
+  const { tr } = useI18n();
   const [open, setOpen] = useState(animateAutoFold);
   const previousGlobalExpanded = useRef(globalExpanded);
   const autoFoldFrame = useRef<number | null>(null);
@@ -73,29 +75,38 @@ export const TurnProcessFold = React.memo(({
   if (summary.toolCount > 0) {
     parts.push({
       key: 'tools',
-      text: `${summary.toolCount} ${summary.toolCount === 1 ? 'tool' : 'tools'}`,
+      text: tr(
+        `${summary.toolCount} ${summary.toolCount === 1 ? 'tool' : 'tools'}`,
+        `${summary.toolCount} 次工具调用`,
+      ),
       tone: 'primary',
     });
   }
   if (summary.thoughtCount > 0) {
     parts.push({
       key: 'thoughts',
-      text: `${summary.thoughtCount} ${summary.thoughtCount === 1 ? 'thought' : 'thoughts'}`,
+      text: tr(
+        `${summary.thoughtCount} ${summary.thoughtCount === 1 ? 'thought' : 'thoughts'}`,
+        `${summary.thoughtCount} 段思考`,
+      ),
       tone: parts.length === 0 ? 'primary' : 'muted',
     });
   }
   if (summary.assistantStepCount > 0) {
     parts.push({
       key: 'updates',
-      text: `${summary.assistantStepCount} ${summary.assistantStepCount === 1 ? 'update' : 'updates'}`,
+      text: tr(
+        `${summary.assistantStepCount} ${summary.assistantStepCount === 1 ? 'update' : 'updates'}`,
+        `${summary.assistantStepCount} 条进度`,
+      ),
       tone: parts.length === 0 ? 'primary' : 'muted',
     });
   }
   if (summary.planCount > 0) {
     const planLabel =
       summary.planTotal !== undefined
-        ? `plan (${summary.planDone ?? 0}/${summary.planTotal})`
-        : 'plan';
+        ? tr(`plan (${summary.planDone ?? 0}/${summary.planTotal})`, `计划 (${summary.planDone ?? 0}/${summary.planTotal})`)
+        : tr('plan', '计划');
     parts.push({
       key: 'plan',
       text: planLabel,
@@ -105,7 +116,10 @@ export const TurnProcessFold = React.memo(({
   if (summary.permissionCount > 0) {
     parts.push({
       key: 'permissions',
-      text: `${summary.permissionCount} ${summary.permissionCount === 1 ? 'approval' : 'approvals'}`,
+      text: tr(
+        `${summary.permissionCount} ${summary.permissionCount === 1 ? 'approval' : 'approvals'}`,
+        `${summary.permissionCount} 次授权`,
+      ),
       tone: parts.length === 0 ? 'primary' : 'muted',
     });
   }
@@ -113,7 +127,10 @@ export const TurnProcessFold = React.memo(({
     const fallbackCount = summary.imageCount + summary.otherCount;
     parts.push({
       key: 'steps',
-      text: `${fallbackCount} ${fallbackCount === 1 ? 'step' : 'steps'}`,
+      text: tr(
+        `${fallbackCount} ${fallbackCount === 1 ? 'step' : 'steps'}`,
+        `${fallbackCount} 个步骤`,
+      ),
       tone: 'primary',
     });
   }

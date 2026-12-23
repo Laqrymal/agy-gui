@@ -1,5 +1,6 @@
 import React, { useContext, useRef, useState } from 'react';
 import { markdownImageUrl } from '../data/chatImages';
+import { useI18n } from '../i18n';
 import { revealPendingHistory } from './HistoryContent';
 
 export const ChatImageContext = React.createContext({ cwd: '', preview: (_image: HTMLImageElement) => {} });
@@ -25,11 +26,12 @@ export function ChatImage({ source, name, fileTarget, showName }: {
   source: string; name: string; fileTarget?: string; showName?: boolean;
 }) {
   const { cwd, preview } = useContext(ChatImageContext);
+  const { tr } = useI18n();
   const linked = useContext(InsideImageLink);
   const thumbnail = useRef<HTMLImageElement>(null);
   const src = markdownImageUrl(source, cwd);
   const [failed, setFailed] = useState<string | null>(null);
-  if (!src || failed === src) return <span className="chat-image-unavailable">{name} · Preview unavailable</span>;
+  if (!src || failed === src) return <span className="chat-image-unavailable">{name} · {tr('Preview unavailable', '无法预览')}</span>;
   const image = <img ref={thumbnail} className="chat-image" src={src} alt={name} loading="lazy" decoding="async"
     referrerPolicy="no-referrer" onError={() => setFailed(src)} />;
   if (linked) return image;

@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import type { TokenRateMetrics } from '../hooks/useTokenRate';
 import type { InspectorTab, QuotaUsageResponse, ThemeId, UsageInfo } from '../types/acp';
 import { renderAsciiBar } from './TerminalWidgets';
+import { useI18n } from '../i18n';
 
 const BRAILLE_BIT: number[][] = [
   [0x01, 0x08],
@@ -100,6 +101,7 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
   onRunCompact,
   onRefreshQuota,
 }) => {
+  const { tr } = useI18n();
   const graphLines = useMemo(
     () => renderBrailleSparkline(tokenRate.samples),
     [tokenRate.samples]
@@ -141,7 +143,7 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
             onClick={() => onJumpTab('context')}
           >
             <span className="arasaka-gauge-top">
-              <span className="arasaka-gauge-k">CONTEXT</span>
+              <span className="arasaka-gauge-k">{tr('CONTEXT', '上下文')}</span>
               <span
                 className="arasaka-gauge-v"
                 data-tone={isCompacted ? 'green' : ctxPct >= 75 ? 'red' : undefined}
@@ -169,7 +171,7 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
               onClick={() => onJumpTab('usage')}
             >
               <span className="arasaka-gauge-top">
-                <span className="arasaka-gauge-k">5H QUOTA</span>
+                <span className="arasaka-gauge-k">{tr('5H QUOTA', '5小时配额')}</span>
                 <span className="arasaka-gauge-v" data-tone="red">
                   {pct5h !== null ? `${pct5h.toFixed(0)}%` : '--%'}
                 </span>
@@ -195,7 +197,7 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
               onClick={() => onJumpTab('usage')}
             >
               <span className="arasaka-gauge-top">
-                <span className="arasaka-gauge-k">WEEKLY</span>
+                <span className="arasaka-gauge-k">{tr('WEEKLY', '每周配额')}</span>
                 <span className="arasaka-gauge-v">
                   {pctWk !== null ? `${pctWk.toFixed(0)}%` : '--%'}
                 </span>
@@ -218,7 +220,7 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
           <div className="tps-monitor-head">
             <span className="tps-phase-tag">
               <span className="tps-led" data-phase={tokenRate.phase} />
-              <span>THROUGHPUT</span>
+              <span>{tr('THROUGHPUT', '吞吐速率')}</span>
             </span>
             <span className="tps-readout" data-active={isGenerating}>
               <span className="tps-readout-val">{rateText}</span>
@@ -237,12 +239,12 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
           <div className="tps-monitor-stats">
             {tokenRate.turnTokens > 0 || isStreaming ? (
               <>
-                <span>PEAK {Math.round(tokenRate.peakTps)}</span>
+                <span>{tr('PEAK', '峰值')} {Math.round(tokenRate.peakTps)}</span>
                 <span>{formatCompactTokens(tokenRate.turnTokens)} TOK</span>
               </>
             ) : (
               <>
-                <span>PEAK 0</span>
+                <span>{tr('PEAK', '峰值')} 0</span>
                 <span>0 TOK</span>
               </>
             )}
@@ -254,17 +256,17 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
             type="button"
             className="arasaka-right-foot-btn"
             onClick={() => (onRunCompact ? onRunCompact() : onJumpTab('context'))}
-            title="Compact conversation context (/compact)"
+            title={tr('Compact conversation context (/compact)', '压缩对话上下文 (/compact)')}
           >
-            COMPACT <em>/CTX</em>
+            {tr('COMPACT', '压缩')} <em>/CTX</em>
           </button>
           <button
             type="button"
             className="arasaka-right-foot-btn"
             onClick={() => (onRefreshQuota ? onRefreshQuota() : onJumpTab('usage'))}
-            title="Refresh account quota"
+            title={tr('Refresh account quota', '刷新账户配额')}
           >
-            QUOTA ↻
+            {tr('QUOTA', '配额')} ↻
           </button>
         </div>
       </div>
@@ -357,7 +359,15 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
         <div className="tps-monitor-head">
           <span className="tps-phase-tag">
             <span className="tps-led" data-phase={tokenRate.phase} />
-            <span>{tokenRate.phase}</span>
+            <span>
+              {tokenRate.phase === 'idle'
+                ? tr('idle', '空闲')
+                : tokenRate.phase === 'think'
+                  ? tr('think', '思考')
+                  : tokenRate.phase === 'output'
+                    ? tr('output', '输出')
+                    : tokenRate.phase}
+            </span>
           </span>
           <span className="tps-readout" data-active={isGenerating}>
             <span className="tps-readout-val">{rateText}</span>
@@ -377,13 +387,13 @@ export const TelemetryRail: React.FC<TelemetryRailProps> = ({
           {tokenRate.turnTokens > 0 || isStreaming ? (
             <>
               <span>
-                live {tokenRate.currentTps.toFixed(1)} · peak {Math.round(tokenRate.peakTps)}
+                {tr('live', '实时')} {tokenRate.currentTps.toFixed(1)} · {tr('peak', '峰值')} {Math.round(tokenRate.peakTps)}
               </span>
               <span>{formatCompactTokens(tokenRate.turnTokens)} tok</span>
             </>
           ) : (
             <>
-              <span>live 0.0 · peak 0</span>
+              <span>{tr('live', '实时')} 0.0 · {tr('peak', '峰值')} 0</span>
               <span>0 tok</span>
             </>
           )}

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isInstantMotion } from '../hooks/usePresence';
+import { useI18n } from '../i18n';
 import type { QuoteItem } from '../types/acp';
 import { TexInlineText } from './MessageBlock';
 
@@ -26,6 +27,7 @@ export const QuoteTray: React.FC<QuoteTrayProps> = ({
   onFocusMainInput,
   isStreaming,
 }) => {
+  const { tr } = useI18n();
   const commentRefs = useRef<Map<string, HTMLTextAreaElement>>(new Map());
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [composingId, setComposingId] = useState<string | null>(null);
@@ -99,7 +101,7 @@ export const QuoteTray: React.FC<QuoteTrayProps> = ({
       <div className="dock-quotes-head">
         <span className="dock-quotes-label tabular">
           <span className="dock-quotes-glyph" aria-hidden="true">❝</span>
-          {quotes.length} {quotes.length === 1 ? 'QUOTE' : 'QUOTES'}
+          {tr(`${quotes.length} ${quotes.length === 1 ? 'QUOTE' : 'QUOTES'}`, `${quotes.length} 条引用`)}
         </span>
         {quotes.length > 1 && (
           <button
@@ -107,7 +109,7 @@ export const QuoteTray: React.FC<QuoteTrayProps> = ({
             className="quiet-link dock-quotes-clear"
             onClick={handleKillAll}
           >
-            [clear all]
+            {tr('[clear all]', '[清空全部]')}
           </button>
         )}
       </div>
@@ -139,7 +141,7 @@ export const QuoteTray: React.FC<QuoteTrayProps> = ({
                       onClick={() =>
                         setExpanded((prev) => ({ ...prev, [quote.id]: !prev[quote.id] }))
                       }
-                      title={isExpanded ? 'Collapse quoted text' : 'Expand quoted text'}
+                      title={isExpanded ? tr('Collapse quoted text', '收起引用内容') : tr('Expand quoted text', '展开引用内容')}
                     >
                       {isExpanded ? '[-]' : '[+]'}
                     </button>
@@ -149,7 +151,7 @@ export const QuoteTray: React.FC<QuoteTrayProps> = ({
                     className="dock-quote-remove"
                     onClick={() => handleKillQuote(quote.id)}
                     aria-label={`Remove quote ${idx + 1}`}
-                    title="Remove quote"
+                    title={tr('Remove quote', '移除引用')}
                   >
                     ×
                   </button>
@@ -168,8 +170,8 @@ export const QuoteTray: React.FC<QuoteTrayProps> = ({
                   value={quote.comment}
                   placeholder={
                     idx === 0
-                      ? 'Add comment for this quote… (Enter to send · Shift+Enter newline)'
-                      : 'Add comment for this quote…'
+                      ? tr('Add comment for this quote… (Enter to send · Shift+Enter newline)', '为这条引用添加批注…（Enter 发送 · Shift+Enter 换行）')
+                      : tr('Add comment for this quote…', '为这条引用添加批注…')
                   }
                   aria-label={`Comment for quote ${idx + 1}`}
                   onChange={(e) => onUpdateComment(quote.id, e.currentTarget.value)}

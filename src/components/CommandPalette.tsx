@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { SessionSummary } from '../types/acp';
 import { usePresence } from '../hooks/usePresence';
+import { useI18n } from '../i18n';
 import { PaneLock } from './AmbientFx';
 
 export interface PaletteAction {
@@ -29,6 +30,7 @@ interface CommandPaletteProps {
   hasSwarm?: boolean;
   onOpenSwarmBoard?: () => void;
   onCycleTheme: () => void;
+  onToggleLanguage?: () => void;
   onToggleFont: () => void;
   onToggleCrt: () => void;
   onCycleFx: () => void;
@@ -55,6 +57,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   hasSwarm = false,
   onOpenSwarmBoard,
   onCycleTheme,
+  onToggleLanguage,
   onToggleFont,
   onToggleCrt,
   onCycleFx,
@@ -62,6 +65,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onOpenSettings,
   onToggleAllFolds,
 }) => {
+  const { tr } = useI18n();
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -96,31 +100,34 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 
   const items = useMemo<PaletteAction[]>(() => {
     const actions: PaletteAction[] = [
-      { id: 'open-settings', label: 'Open Antigravity Settings', hint: '⌘,', tag: 'CFG', run: onOpenSettings },
-      { id: 'new-session', label: 'New Session in Current Workspace', hint: '/new', tag: 'CMD', run: onNewSession },
-      { id: 'pick-folder', label: 'Add Workspace Directory (Finder or /workspace <path>)', hint: '/workspace', tag: 'DIR', run: onPickFolder },
-      { id: 'fork-session', label: 'Fork Active Session Branch', hint: '/fork', tag: 'CMD', run: onForkSession },
-      { id: 'open-scope', label: 'Open [03] Physics Sculpture & Telemetry Scope', hint: '/scope', tag: 'PANE', run: onOpenScope },
-      ...(hasSwarm && onOpenSwarmBoard
-        ? [{ id: 'open-swarm-board', label: 'Open Live Swarm Status Board', hint: '⌥S · /swarm board', tag: 'SWARM', run: onOpenSwarmBoard }]
+      { id: 'open-settings', label: tr('Open Antigravity Settings', '打开 Antigravity 设置'), hint: '⌘,', tag: 'CFG', run: onOpenSettings },
+      ...(onToggleLanguage
+        ? [{ id: 'toggle-language', label: tr('Switch Interface Language (English / 中文)', '切换界面语言（English / 中文）'), hint: '/lang', tag: 'UI', run: onToggleLanguage }]
         : []),
-      { id: 'cycle-art', label: 'Next Ambient Physics Sculpture (50-item deck)', hint: '/art', tag: 'FX', run: onCycleSculpture },
-      { id: 'open-diff', label: 'Open [03] Git Workbench (Diff, Stage, Commit, Log, Branches, Stash)', hint: 'Ctrl+R · /git', tag: 'GIT', run: onOpenDiff },
-      { id: 'open-context', label: 'Open [03] Context Window Meter', hint: '/context', tag: 'PANE', run: onOpenContext },
-      { id: 'open-usage', label: 'Show Account Quota Usage (agy usage)', hint: '/usage', tag: 'PANE', run: onOpenUsage },
-      { id: 'cycle-theme', label: 'Cycle Palette (AMBER / PAPER / ARASAKA)', hint: '/theme', tag: 'UI', run: onCycleTheme },
-      { id: 'toggle-crt', label: 'Toggle CRT Scanlines & Phosphor Matrix', hint: '/crt', tag: 'FX', run: onToggleCrt },
-      { id: 'cycle-fx', label: 'Cycle Ambient Effects (FULL / CALM / OFF)', hint: '/fx', tag: 'FX', run: onCycleFx },
-      { id: 'replay-boot', label: 'Replay CRT Boot Sequence', hint: '/boot', tag: 'FX', run: onReplayBoot },
-      { id: 'toggle-font', label: 'Toggle Typography (MONO / PROSE)', hint: '/font', tag: 'UI', run: onToggleFont },
-      { id: 'toggle-sidebar', label: 'Toggle [01] Sessions Pane', hint: '⌘B', tag: 'PANE', run: onToggleSidebar },
-      { id: 'toggle-folds', label: 'Expand / Collapse All Thinking & Tools', hint: 'Ctrl+O', tag: 'UI', run: onToggleAllFolds },
-      { id: 'open-shortcuts', label: 'Show TUI Keyboard Bindings', hint: '/shortcuts', tag: 'HELP', run: onOpenShortcuts },
+      { id: 'new-session', label: tr('New Session in Current Workspace', '在当前工作区新建对话'), hint: '/new', tag: 'CMD', run: onNewSession },
+      { id: 'pick-folder', label: tr('Add Workspace Directory (Finder or /workspace <path>)', '添加工作区目录（访达或 /workspace <路径>）'), hint: '/workspace', tag: 'DIR', run: onPickFolder },
+      { id: 'fork-session', label: tr('Fork Active Session Branch', '分叉当前会话'), hint: '/fork', tag: 'CMD', run: onForkSession },
+      { id: 'open-scope', label: tr('Open [03] Physics Sculpture & Telemetry Scope', '打开右侧观测台与遥测栏'), hint: '/scope', tag: 'PANE', run: onOpenScope },
+      ...(hasSwarm && onOpenSwarmBoard
+        ? [{ id: 'open-swarm-board', label: tr('Open Live Swarm Status Board', '打开实时 Swarm 协作面板'), hint: '⌥S · /swarm board', tag: 'SWARM', run: onOpenSwarmBoard }]
+        : []),
+      { id: 'cycle-art', label: tr('Next Ambient Physics Sculpture (50-item deck)', '切换右侧观测台下一个动画'), hint: '/art', tag: 'FX', run: onCycleSculpture },
+      { id: 'open-diff', label: tr('Open [03] Git Workbench (Diff, Stage, Commit, Log, Branches, Stash)', '打开 Git 工作台（差异、暂存、提交、日志、分支、贮藏）'), hint: 'Ctrl+R · /git', tag: 'GIT', run: onOpenDiff },
+      { id: 'open-context', label: tr('Open [03] Context Window Meter', '打开上下文窗口统计'), hint: '/context', tag: 'PANE', run: onOpenContext },
+      { id: 'open-usage', label: tr('Show Account Quota Usage (agy usage)', '查看账户配额使用情况'), hint: '/usage', tag: 'PANE', run: onOpenUsage },
+      { id: 'cycle-theme', label: tr('Cycle Palette (AMBER / PAPER / ARASAKA)', '切换主题配色（Amber / Paper / ARASAKA）'), hint: '/theme', tag: 'UI', run: onCycleTheme },
+      { id: 'toggle-crt', label: tr('Toggle CRT Scanlines & Phosphor Matrix', '开关 CRT 扫描线与终端质感'), hint: '/crt', tag: 'FX', run: onToggleCrt },
+      { id: 'cycle-fx', label: tr('Cycle Ambient Effects (FULL / CALM / OFF)', '切换动效等级（完整 / 柔和 / 关闭）'), hint: '/fx', tag: 'FX', run: onCycleFx },
+      { id: 'replay-boot', label: tr('Replay CRT Boot Sequence', '重播开机自检动画'), hint: '/boot', tag: 'FX', run: onReplayBoot },
+      { id: 'toggle-font', label: tr('Toggle Typography (MONO / PROSE)', '切换字体排版（等宽终端 / 混排阅读）'), hint: '/font', tag: 'UI', run: onToggleFont },
+      { id: 'toggle-sidebar', label: tr('Toggle [01] Sessions Pane', '切换左侧会话栏'), hint: '⌘B', tag: 'PANE', run: onToggleSidebar },
+      { id: 'toggle-folds', label: tr('Expand / Collapse All Thinking & Tools', '全部展开 / 收起思考与工具调用'), hint: 'Ctrl+O', tag: 'UI', run: onToggleAllFolds },
+      { id: 'open-shortcuts', label: tr('Show TUI Keyboard Bindings', '查看键盘快捷键说明'), hint: '/shortcuts', tag: 'HELP', run: onOpenShortcuts },
     ];
 
     const sessionItems: PaletteAction[] = sessions.slice(0, 12).map((s) => ({
       id: `sess-${s.sessionId}`,
-      label: s.title || 'untitled',
+      label: s.title || tr('untitled', '未命名'),
       hint: s.cwd.replace(/^\/Users\/[^/]+/, '~'),
       tag: 'LOAD',
       run: () => onSelectSession(s),
@@ -147,6 +154,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     onOpenContext,
     onOpenUsage,
     onCycleTheme,
+    onToggleLanguage,
     onToggleCrt,
     onCycleFx,
     onReplayBoot,
@@ -158,6 +166,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     hasSwarm,
     onOpenSwarmBoard,
     onSelectSession,
+    tr,
   ]);
 
   useEffect(() => {
@@ -260,7 +269,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             className="palette-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="fzf commands & sessions…"
+            placeholder={tr('fzf commands & sessions…', '搜索命令与会话…')}
             aria-label="Filter commands and sessions"
           />
           <span className="keycap">ESC</span>
@@ -269,7 +278,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         <div ref={listRef} className="palette-list">
           {items.length === 0 ? (
             <div style={{ padding: '14px 10px', fontSize: 11.5, color: 'var(--fg-dim)', textAlign: 'center' }}>
-              (0 matches)
+              {tr('(0 matches)', '（无匹配结果）')}
             </div>
           ) : (
             items.map((item, idx) => (

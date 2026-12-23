@@ -1573,6 +1573,17 @@
   animation-play-state: paused !important;
 }
 
+/* Bilingual CJK typography tuning: keep compact buttons & micro-labels crisp */
+html[data-locale='zh'] .sidebar-new-link,
+html[data-locale='zh'] .sidebar-add-ws-btn,
+html[data-locale='zh'] .arasaka-gauge-k,
+html[data-locale='zh'] .arasaka-right-foot-btn,
+html[data-locale='zh'] .arasaka-stage-caption,
+html[data-locale='zh'] .settings-group-title,
+html[data-locale='zh'] .settings-rail-btn {
+  letter-spacing: 0.04em;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-theme='arasaka'] .arasaka-gauge-fill,
   [data-theme='arasaka'] .dock-input-row::after {

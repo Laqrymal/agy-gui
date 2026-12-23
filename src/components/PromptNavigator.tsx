@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePresence, useRetainedValue } from '../hooks/usePresence';
+import { useI18n } from '../i18n';
 import type { TranscriptEntry } from '../types/acp';
 import { PaneLock } from './AmbientFx';
 
@@ -30,6 +31,7 @@ function padIdx(n: number, total: number): string {
 
 export const PromptNavigator = React.memo(
   function PromptNavigator({ prompts, currentId, shortcutsEnabled, onJump }: PromptNavigatorProps) {
+    const { tr } = useI18n();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [selectedResult, setSelectedResult] = useState(0);
@@ -156,7 +158,7 @@ export const PromptNavigator = React.memo(
           aria-keyshortcuts="Meta+J Control+J"
           aria-haspopup="dialog"
           aria-expanded={open}
-          title="Jump to prompt (⌘J)"
+          title={tr('Jump to prompt (⌘J)', '跳转到提问 (⌘J)')}
           onClick={() => (open ? hideIndex(true) : showIndex())}
         >
           <span aria-hidden="true">≡</span>
@@ -202,7 +204,7 @@ export const PromptNavigator = React.memo(
                 [{padIdx(shownPreview.index + 1, prompts.length)}/{totalLabel}] ❯
               </span>
               {shownPreview.index === currentIndex && (
-                <span className="prompt-preview-current">● current</span>
+                <span className="prompt-preview-current">{tr('● current', '● 当前')}</span>
               )}
             </div>
             <div className="prompt-preview-text">{snippets[shownPreview.index]}</div>
@@ -236,7 +238,7 @@ export const PromptNavigator = React.memo(
                 aria-expanded="true"
                 aria-controls={listId}
                 aria-activedescendant={selectedOptionId}
-                placeholder="fzf prompts…"
+                placeholder={tr('fzf prompts…', '搜索历史提问…')}
                 value={query}
                 onChange={(event) => {
                   setQuery(event.currentTarget.value);
@@ -267,10 +269,10 @@ export const PromptNavigator = React.memo(
             <div className="prompt-index-meta tabular">
               <span>
                 {filter
-                  ? `MATCH · ${results.length}/${prompts.length}`
-                  : `PROMPTS · ${prompts.length}`}
+                  ? tr(`MATCH · ${results.length}/${prompts.length}`, `匹配 · ${results.length}/${prompts.length}`)
+                  : tr(`PROMPTS · ${prompts.length}`, `提问记录 · ${prompts.length}`)}
               </span>
-              <span className="prompt-index-hint">↑↓ move · ↵ jump · ⌘J</span>
+              <span className="prompt-index-hint">{tr('↑↓ move · ↵ jump · ⌘J', '↑↓ 移动 · ↵ 跳转 · ⌘J')}</span>
             </div>
 
             <div className="prompt-index-results" id={listId} role="listbox" aria-label="Matching prompts">
@@ -308,7 +310,7 @@ export const PromptNavigator = React.memo(
             </div>
             {results.length === 0 && (
               <p className="prompt-index-empty" role="status">
-                (0 matching prompts)
+                {tr('(0 matching prompts)', '（无匹配的提问）')}
               </p>
             )}
           </div>

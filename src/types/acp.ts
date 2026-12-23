@@ -458,7 +458,10 @@ export interface AgySettingsData {
   };
 }
 
+export type Locale = 'en' | 'zh';
+
 export interface AppearancePreferences {
+  language: Locale;
   theme: ThemeId;
   fontMode: FontMode;
   textFont: string;
@@ -506,6 +509,7 @@ declare global {
       isDesktop: boolean;
       platform: string;
       setWindowAppearance?: (interfaceOpacity: number, backdropBlur: number) => void;
+      setLocale?: (locale: Locale) => void;
       onOpenSettings?: (cb: () => void) => () => void;
       onTrayAction?: (cb: (action: TrayAction) => void) => () => void;
       onQuoteText?: (cb: (text: string, source?: 'assistant' | 'user') => void) => () => void;

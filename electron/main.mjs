@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pathContextMenu from './path-context-menu.cjs';
+import electronI18n from './i18n.cjs';
 import { installWindowAppearance, windowAppearanceOptions } from './window-appearance.mjs';
 import { startAgyServer } from '../dist-server/server/index.js';
 
@@ -83,7 +84,7 @@ function buildAppMenu() {
               { role: 'about' },
               { type: 'separator' },
               {
-                label: 'Settings…',
+                label: electronI18n.t('menu.settings'),
                 accelerator: 'Cmd+,',
                 click: () => {
                   runGuarded('menu open-settings', dispatchTrayAction('open-settings'));
@@ -102,7 +103,7 @@ function buildAppMenu() {
         ]
       : []),
     {
-      label: 'Edit',
+      label: electronI18n.t('menu.edit'),
       submenu: [
         { role: 'undo' },
         { role: 'redo' },
@@ -114,7 +115,7 @@ function buildAppMenu() {
       ],
     },
     {
-      label: 'View',
+      label: electronI18n.t('menu.view'),
       submenu: [
         { role: 'reload' },
         { role: 'forceReload' },
@@ -128,7 +129,7 @@ function buildAppMenu() {
       ],
     },
     {
-      label: 'Window',
+      label: electronI18n.t('menu.window'),
       submenu: [
         { role: 'minimize' },
         { role: 'zoom' },
@@ -196,7 +197,7 @@ function buildTrayMenu() {
   );
   return Menu.buildFromTemplate([
     {
-      label: winVisible ? 'Hide AGY' : 'Show AGY',
+      label: winVisible ? electronI18n.t('tray.hide') : electronI18n.t('tray.show'),
       click: () => {
         if (winVisible && mainWindow && !mainWindow.isDestroyed()) {
           hideWindow(mainWindow);
@@ -207,39 +208,39 @@ function buildTrayMenu() {
     },
     { type: 'separator' },
     {
-      label: 'New Conversation',
+      label: electronI18n.t('tray.newSession'),
       click: () => runGuarded('tray new-session', dispatchTrayAction('new-session')),
     },
     {
-      label: 'Command Palette…',
+      label: electronI18n.t('tray.commandPalette'),
       click: () => runGuarded('tray command-palette', dispatchTrayAction('command-palette')),
     },
     {
-      label: 'Inspector',
+      label: electronI18n.t('tray.inspector'),
       submenu: [
-        { label: 'Observatory Scope', click: () => runGuarded('tray inspector:scope', dispatchTrayAction('inspector:scope')) },
-        { label: 'Git Diff', click: () => runGuarded('tray inspector:diff', dispatchTrayAction('inspector:diff')) },
-        { label: 'Context Window', click: () => runGuarded('tray inspector:context', dispatchTrayAction('inspector:context')) },
-        { label: 'Account Usage', click: () => runGuarded('tray inspector:usage', dispatchTrayAction('inspector:usage')) },
-        { label: 'Keyboard Shortcuts', click: () => runGuarded('tray inspector:shortcuts', dispatchTrayAction('inspector:shortcuts')) },
+        { label: electronI18n.t('tray.scope'), click: () => runGuarded('tray inspector:scope', dispatchTrayAction('inspector:scope')) },
+        { label: electronI18n.t('tray.diff'), click: () => runGuarded('tray inspector:diff', dispatchTrayAction('inspector:diff')) },
+        { label: electronI18n.t('tray.context'), click: () => runGuarded('tray inspector:context', dispatchTrayAction('inspector:context')) },
+        { label: electronI18n.t('tray.usage'), click: () => runGuarded('tray inspector:usage', dispatchTrayAction('inspector:usage')) },
+        { label: electronI18n.t('tray.shortcuts'), click: () => runGuarded('tray inspector:shortcuts', dispatchTrayAction('inspector:shortcuts')) },
       ],
     },
     {
-      label: 'Toggle Left Sidebar',
+      label: electronI18n.t('tray.toggleLeft'),
       click: () => runGuarded('tray toggle-left-sidebar', dispatchTrayAction('toggle-left-sidebar')),
     },
     {
-      label: 'Toggle Right Sidebar',
+      label: electronI18n.t('tray.toggleRight'),
       click: () => runGuarded('tray toggle-right-sidebar', dispatchTrayAction('toggle-right-sidebar')),
     },
     { type: 'separator' },
     {
-      label: 'Settings…',
+      label: electronI18n.t('menu.settings'),
       click: () => runGuarded('tray open-settings', dispatchTrayAction('open-settings')),
     },
     { type: 'separator' },
     {
-      label: 'Quit AGY',
+      label: electronI18n.t('tray.quit'),
       click: () => app.quit(),
     },
   ]);
@@ -253,7 +254,7 @@ function createTray() {
     icon.setTemplateImage(true);
   }
   tray = new Tray(icon);
-  tray.setToolTip('AGY — Antigravity Terminal');
+  tray.setToolTip(electronI18n.t('tray.tooltip'));
   tray.on('right-click', () => {
     tray?.popUpContextMenu(buildTrayMenu());
   });
@@ -282,7 +283,7 @@ async function openWindow() {
         defaultCwd,
         pickFolder: async () => {
           const dialogOptions = {
-            title: 'Add Antigravity Workspace Folder',
+            title: electronI18n.t('dialog.addWorkspace'),
             properties: ['openDirectory', 'createDirectory'],
           };
           const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
@@ -326,7 +327,10 @@ async function openWindow() {
 
     const allowedOrigin = new URL(runningServer.url).origin;
     installWindowAppearance(win, allowedOrigin);
-    pathContextMenu.installPathContextMenus(win, allowedOrigin);
+    pathContextMenu.installPathContextMenus(win, allowedOrigin, () => {
+      buildAppMenu();
+      tray?.setToolTip(electronI18n.t('tray.tooltip'));
+    });
 
     win.webContents.ipc.on('agy:tray-ready', (event) => {
       const frame = event.senderFrame;

@@ -13,6 +13,7 @@ import { FoldBody } from './FoldBody';
 import { ResizeHandle } from './ResizeHandle';
 import { BrailleSpinner } from './TerminalWidgets';
 import { clampValue, PANEL_LIMITS } from '../hooks/usePanelLayout';
+import { formatRelativeTimeLocalized, useI18n } from '../i18n';
 
 const SESSIONS_PAGE_SIZE = 5;
 
@@ -197,6 +198,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onResetStandaloneHeight,
   onResizingChange,
 }) => {
+  const { locale, tr } = useI18n();
   const [query, setQuery] = useState('');
   const [workspacesOpen, setWorkspacesOpen] = useState(true);
   const [standaloneOpen, setStandaloneOpen] = useState(true);
@@ -573,7 +575,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             : isUnread
               ? 'Unread response · '
               : '';
-    const locationLabel = isStandaloneRow ? 'Standalone chat (isolated)' : shortHome(session.cwd);
+    const locationLabel = isStandaloneRow ? tr('Standalone chat (isolated)', '独立对话（隔离）') : shortHome(session.cwd);
     const rowStyle =
       revealDelayIndex !== undefined
         ? ({ '--row-reveal-delay': `${Math.min(revealDelayIndex, 4) * 22}ms` } as React.CSSProperties)
@@ -630,7 +632,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
               onBlur={() => commitRename(session.sessionId)}
               aria-label={`Rename ${session.title || 'session'}`}
-              placeholder="Session name…"
+              placeholder={tr('Session name…', '会话名称…')}
               maxLength={160}
             />
             <button
@@ -666,12 +668,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className="session-item-glyph">
                 {isLoading || isDeleting ? <BrailleSpinner /> : isActive && !pendingSessionId ? '❯' : ''}
               </span>
-              <span className="session-item-title">{session.title || (isStandaloneRow ? 'New chat' : 'untitled')}</span>
+              <span className="session-item-title">{session.title || (isStandaloneRow ? tr('New chat', '新对话') : tr('untitled', '未命名'))}</span>
             </button>
             <span className="session-item-meta">
               {isDeleting ? (
                 <span className="session-deleting-tag" role="status" aria-label="Deleting session">
-                  del…
+                  {tr('del…', '删除中…')}
                 </span>
               ) : isConfirmingDelete ? (
                 <span className="session-delete-confirm">
@@ -685,7 +687,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     aria-label={`Confirm delete ${session.title || 'session'}`}
                   >
-                    del?
+                    {tr('del?', '确认?')}
                   </button>
                   <button
                     type="button"
@@ -696,7 +698,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }}
                     aria-label="Cancel delete"
                   >
-                    no
+                    {tr('no', '取消')}
                   </button>
                 </span>
               ) : (
@@ -719,7 +721,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         e.stopPropagation();
                         startRename(session);
                       }}
-                      title="Rename session"
+                      title={tr('Rename session', '重命名会话')}
                       aria-label={`Rename ${session.title || 'session'}`}
                     >
                       <EditIcon />
@@ -734,7 +736,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         setRenamingId(null);
                         setConfirmDeleteId(session.sessionId);
                       }}
-                      title="Delete session"
+                      title={tr('Delete session', '删除会话')}
                       aria-label={`Delete ${session.title || 'session'}`}
                     >
                       <CloseIcon />
@@ -745,7 +747,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       className="session-approval-label"
                       role="status"
                       aria-label="Awaiting approval"
-                      title="Awaiting approval — action required"
+                      title={tr('Awaiting approval — action required', '等待批准 — 需要确认操作')}
                     >
                       <span className="session-approval-light" aria-hidden="true" />
                       <span>ask</span>
@@ -762,11 +764,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           className="session-unread-dot"
                           role="img"
                           aria-label="Unread response"
-                          title="New unread response"
+                          title={tr('New unread response', '有未读回复')}
                         />
                       )}
                       <span className="session-item-time tabular">
-                        {formatRelativeTime(session.updatedAt)}
+                        {formatRelativeTimeLocalized(session.updatedAt, locale)}
                       </span>
                     </span>
                   )}
@@ -777,7 +779,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
     );
-  }, [activeSessionId, pendingSessionId, deletingSessions, confirmDeleteId, runningSessions, awaitingApprovalSessions, unreadSessions, renamingId, renameDraft, onSelectSession, onRenameSession, onDeleteSession, onReorderSessions, draggingItem, dropTarget, handleItemDragStart, handleItemDragOver, handleItemDragLeave, handleItemDrop, clearDragState, startRename, cancelRename, commitRename, minute]);
+  }, [activeSessionId, pendingSessionId, deletingSessions, confirmDeleteId, runningSessions, awaitingApprovalSessions, unreadSessions, renamingId, renameDraft, onSelectSession, onRenameSession, onDeleteSession, onReorderSessions, draggingItem, dropTarget, handleItemDragStart, handleItemDragOver, handleItemDragLeave, handleItemDrop, clearDragState, startRename, cancelRename, commitRename, minute, locale, tr]);
 
   const standaloneSessionRows = useMemo(
     () =>
@@ -895,9 +897,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               className="sidebar-new-link"
               onClick={() => onNewStandaloneSession()}
-              title="New standalone chat in an isolated hidden folder"
+              title={tr('New standalone chat in an isolated hidden folder', '在独立隔离目录中新建对话')}
             >
-              <span>+ new chat</span>
+              <span>{tr('+ new chat', '+ 新建对话')}</span>
             </button>
 
             <button
@@ -905,9 +907,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="sidebar-add-ws-btn"
               onClick={() => void handlePickClick()}
               disabled={picking}
-              title="Add workspace folder via Finder (or click [cd] to type path)"
+              title={tr('Add workspace folder via Finder (or click [cd] to type path)', '通过访达添加工作区文件夹（或点击 [cd] 输入路径）')}
             >
-              <span>{picking ? '…' : '+ workspace'}</span>
+              <span>{picking ? '…' : tr('+ workspace', '+ 工作区')}</span>
             </button>
           </div>
 
@@ -917,7 +919,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="filter…"
+              placeholder={tr('filter…', '筛选…')}
               aria-label="Filter sessions"
             />
           </div>
@@ -936,7 +938,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-expanded={workspacesOpen}
             >
               <ChevronIcon open={workspacesOpen} className="section-chevron-svg" />
-              <span>workspaces</span>
+              <span>{tr('workspaces', '工作区')}</span>
               <span className="sidebar-section-count tabular">({workspaces.length})</span>
             </button>
 
@@ -945,7 +947,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="sidebar-mini-action"
               data-active={addingPath}
               onClick={togglePathEntry}
-              title="Add workspace by typing a path"
+              title={tr('Add workspace by typing a path', '输入路径以添加工作区')}
             >
               {addingPath ? '[×]' : '[cd]'}
             </button>
@@ -990,7 +992,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {workspacesOpen && (
             <div ref={wsListRef} className="sidebar-list sidebar-ws-list sidebar-ws-tree">
               {workspaceEntries.length === 0 ? (
-                <div className="sidebar-empty-hint">no matches</div>
+                <div className="sidebar-empty-hint">{tr('no matches', '无匹配项')}</div>
               ) : (
                 workspaceEntries.map(({ ws, norm, allSessions, matchedSessions }) => {
                   const isActive = !isStandaloneActive && norm === normalizedActiveCwd;
@@ -1073,13 +1075,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             )}
                           </span>
                           <span className="ws-item-name">{workspaceName(ws)}</span>
-                          {isPending && <span className="ws-item-pending">opening…</span>}
+                          {isPending && <span className="ws-item-pending">{tr('opening…', '打开中…')}</span>}
                           {showWsApprovalBeacon && (
                             <span
                               className="ws-approval-light"
                               role="status"
                               aria-label="Session awaiting approval"
-                              title="A session in this workspace is awaiting approval"
+                              title={tr('A session in this workspace is awaiting approval', '此工作区有会话正在等待批准')}
                             />
                           )}
                           {totalCount > 0 && <span className="ws-item-count tabular">{totalCount}</span>}
@@ -1094,7 +1096,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               expandWorkspace(norm);
                               onNewSession(ws);
                             }}
-                            title={`New session in ${workspaceName(ws)}`}
+                            title={tr(`New session in ${workspaceName(ws)}`, `在 ${workspaceName(ws)} 中新建会话`)}
                             aria-label={`New session in ${workspaceName(ws)}`}
                           >
                             <PlusIcon />
@@ -1107,7 +1109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                 e.stopPropagation();
                                 onRemoveWorkspace(ws);
                               }}
-                              title={`Unpin ${workspaceName(ws)} from sidebar`}
+                              title={tr(`Unpin ${workspaceName(ws)} from sidebar`, `从侧栏移除 ${workspaceName(ws)}`)}
                               aria-label={`Remove ${workspaceName(ws)}`}
                             >
                               <CloseIcon />
@@ -1142,7 +1144,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                       onClick={() => showMoreSessions(norm)}
                                     >
                                       <MoreChevronIcon />
-                                      <span>Show more</span>
+                                      <span>{tr('Show more', '展开更多')}</span>
                                       <span className="ws-show-more-count tabular">+{remainingCount}</span>
                                     </button>
                                   )}
@@ -1153,7 +1155,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                                       onClick={() => showLessSessions(norm)}
                                     >
                                       <MoreChevronIcon up />
-                                      <span>Show less</span>
+                                      <span>{tr('Show less', '收起')}</span>
                                     </button>
                                   )}
                                 </div>
@@ -1205,7 +1207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               aria-expanded={standaloneOpen}
             >
               <ChevronIcon open={standaloneOpen} className="section-chevron-svg" />
-              <span>standalone</span>
+              <span>{tr('standalone', '独立对话')}</span>
               <span className="sidebar-section-count tabular">({standaloneSessions.length})</span>
               {!standaloneOpen &&
                 standaloneSessions.some((s) => awaitingApprovalSessions?.has(s.sessionId)) && (
@@ -1213,7 +1215,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     className="ws-approval-light"
                     role="status"
                     aria-label="Standalone chat awaiting approval"
-                    title="A standalone chat is awaiting approval"
+                    title={tr('A standalone chat is awaiting approval', '有独立对话正在等待批准')}
                   />
                 )}
             </button>
@@ -1225,7 +1227,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 setStandaloneOpen(true);
                 onNewStandaloneSession();
               }}
-              title="New isolated standalone chat"
+              title={tr('New isolated standalone chat', '新建隔离的独立对话')}
               aria-label="New standalone chat"
             >
               [+]
@@ -1236,7 +1238,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="sidebar-list sidebar-standalone-list">
               {filteredStandaloneSessions.length === 0 ? (
                 <div className="sidebar-empty-hint">
-                  {trimmedQuery ? 'no matching standalone chats' : 'no standalone chats yet'}
+                  {trimmedQuery
+                    ? tr('no matching standalone chats', '无匹配的独立对话')
+                    : tr('no standalone chats yet', '暂无独立对话')}
                 </div>
               ) : (
                 standaloneSessionRows
@@ -1250,9 +1254,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             className="sidebar-settings-btn"
             onClick={onOpenSettings}
-            title="Open Antigravity Settings (⌘,)"
+            title={tr('Open Antigravity Settings (⌘,)', '打开 Antigravity 设置 (⌘,)')}
           >
-            <span>settings</span>
+            <span>{tr('settings', '设置')}</span>
             <span className="sidebar-settings-hint">⌘,</span>
           </button>
         </div>

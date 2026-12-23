@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 
 interface ArasakaSpineProps {
   shortcutsActive: boolean;
@@ -13,13 +14,14 @@ export const ArasakaSpine: React.FC<ArasakaSpineProps> = ({
   onToggleShortcuts,
   onOpenSettings,
 }) => {
+  const { tr } = useI18n();
   return (
     <aside className="arasaka-spine" aria-label="Arasaka navigation spine">
       <button
         type="button"
         className="arasaka-spine-crest-btn"
         onClick={onToggleSidebar}
-        title="Toggle workspaces & sessions sidebar (⌘B)"
+        title={tr('Toggle workspaces & sessions sidebar (⌘B)', '切换工作区与会话侧栏 (⌘B)')}
         aria-label="Toggle workspaces sidebar"
       >
         <svg className="arasaka-spine-crest" viewBox="0 0 28 28" fill="none" aria-hidden="true">
@@ -52,7 +54,7 @@ export const ArasakaSpine: React.FC<ArasakaSpineProps> = ({
           className="arasaka-spine-util-btn"
           data-active={shortcutsActive}
           onClick={onToggleShortcuts}
-          title="Keyboard shortcuts (/shortcuts)"
+          title={tr('Keyboard shortcuts (/shortcuts)', '键盘快捷键 (/shortcuts)')}
           aria-label="Toggle keyboard shortcuts"
         >
           ?
@@ -61,7 +63,7 @@ export const ArasakaSpine: React.FC<ArasakaSpineProps> = ({
           type="button"
           className="arasaka-spine-util-btn"
           onClick={onOpenSettings}
-          title="Open Antigravity Settings (⌘,)"
+          title={tr('Open Antigravity Settings (⌘,)', '打开 Antigravity 设置 (⌘,)')}
           aria-label="Open settings"
         >
           ⌘,

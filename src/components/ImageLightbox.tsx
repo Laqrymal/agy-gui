@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePresence, useRetainedValue, type PresencePhase } from '../hooks/usePresence';
+import { useI18n } from '../i18n';
 
 export type Picture = { url: string; name: string; thumbnail?: HTMLImageElement };
 type Point = { x: number; y: number };
@@ -117,14 +118,15 @@ function Viewer({ image, phase, onClose }: { image: Picture; phase: PresencePhas
     }
   }
 
+  const { tr } = useI18n();
   return (
     <div className="lightbox-backdrop" data-presence={phase} role="dialog" aria-modal="true" aria-label={image.name}
       aria-keyshortcuts={image.thumbnail ? 'ArrowLeft ArrowRight Escape' : 'Escape'} onClick={onClose}>
       <div ref={frameRef} className="lightbox-frame tty-popup" data-presence={phase} onClick={event => event.stopPropagation()}>
         <div className="lightbox-toolbar">
-          <span className="lightbox-title" title={image.thumbnail ? '← Previous image · → Next image' : undefined}>IMG :: {image.name}</span>
+          <span className="lightbox-title" title={image.thumbnail ? tr('← Previous image · → Next image', '← 上一张 · → 下一张') : undefined}>IMG :: {image.name}</span>
           <button type="button" aria-label="Zoom out" disabled={view.scale === 1} onClick={() => move(1 / 1.5)}>−</button>
-          <button type="button" aria-label="Fit image" title="Reset to fit" onClick={() => setView(fit)}>Fit · {Math.round(view.scale * 100)}%</button>
+          <button type="button" aria-label="Fit image" title={tr('Reset to fit', '重置以适应窗口')} onClick={() => setView(fit)}>{tr('Fit', '适应')} · {Math.round(view.scale * 100)}%</button>
           <button type="button" aria-label="Zoom in" disabled={view.scale === maximumScale} onClick={() => move(1.5)}>+</button>
           <button type="button" className="tui-copy-btn" autoFocus aria-label="Close image" onClick={onClose}>[ESC]</button>
         </div>

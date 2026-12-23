@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import type { PermissionRequest } from '../types/acp';
 
 interface PermissionBoxProps {
@@ -12,6 +13,7 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
   onRespond,
   isActive,
 }) => {
+  const { tr } = useI18n();
   const [focusedIdx, setFocusedIdx] = useState(0);
   const resolved = Boolean(permission.resolved);
   const prevResolvedRef = useRef(resolved);
@@ -96,18 +98,18 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
   if (resolved && permission.resolved) {
     const { kind, cancelled } = permission.resolved;
     let glyph = '·';
-    let label = 'RESOLVED';
+    let label = tr('RESOLVED', '已处理');
     let color = 'var(--fg-muted)';
     if (cancelled) {
       glyph = '−';
-      label = 'CANCEL';
+      label = tr('CANCEL', '已取消');
     } else if (kind === 'reject_once' || kind === 'reject_always') {
       glyph = '×';
-      label = 'DENY';
+      label = tr('DENY', '已拒绝');
       color = 'var(--ansi-red)';
     } else if (kind === 'allow_once' || kind === 'allow_always') {
       glyph = '✓';
-      label = 'ALLOW';
+      label = tr('ALLOW', '已允许');
       color = 'var(--ansi-green)';
     }
     return (
@@ -149,7 +151,7 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
     >
       <div className="permission-head">
         <div className="permission-title">
-          <span>[!] PERMISSION REQUIRED :: {tc.name || 'Tool'}</span>
+          <span>{tr(`[!] PERMISSION REQUIRED :: ${tc.name || 'Tool'}`, `[!] 需要权限确认 :: ${tc.name || '工具'}`)}</span>
         </div>
         {typeof args.toolSummary === 'string' && (
           <span style={{ fontSize: 11, color: 'var(--fg-muted)' }}>{args.toolSummary}</span>
@@ -178,8 +180,8 @@ export const PermissionBox: React.FC<PermissionBoxProps> = ({
       </div>
 
       <div className="permission-hint">
-        KEYS: <span className="keycap">1</span>–<span className="keycap">{permission.options.length}</span> select ·{' '}
-        <span className="keycap">↑↓</span> move · <span className="keycap">Ctrl+K</span> quick-allow
+        {tr('KEYS:', '按键:')} <span className="keycap">1</span>–<span className="keycap">{permission.options.length}</span> {tr('select', '选择')} ·{' '}
+        <span className="keycap">↑↓</span> {tr('move', '移动')} · <span className="keycap">Ctrl+K</span> {tr('quick-allow', '快速允许')}
       </div>
     </div>
   );

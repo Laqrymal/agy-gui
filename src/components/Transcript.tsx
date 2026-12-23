@@ -26,6 +26,7 @@ import { groupTranscriptEntries } from '../data/turnFold';
 import { trackHistoryPage } from './transcriptVisibility';
 import { captureReadingPosition, restoreReadingPosition, type ReadingPosition } from './transcriptReadingPosition';
 import { WelcomeBanner } from './WelcomeBanner';
+import { useI18n } from '../i18n';
 
 // scrollTop can be fractional even though scrollHeight and clientHeight are integers.
 const scrollRoundingPx = 1;
@@ -118,6 +119,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
   const jumpAnchor = useRef<HTMLElement | null>(null);
   const jumpScrollTop = useRef<number | null>(null);
   const userScrolledAfterJump = useRef(false);
+  const { tr } = useI18n();
   const [jumpedPrompt, setJumpedPrompt] = useState<string>();
   const readingPositions = useRef(new Map<string, ReadingPosition>());
   const restoring = useRef<ReadingPosition | null>(null);
@@ -647,7 +649,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
                     <BlossomSpinner />
                     <TerminalShimmerText text={mapActiveVerbForTheme(activeVerb, theme)} />
                     <span className="activity-meta tabular">
-                      (<TurnElapsedClock turnStartedAt={turnStartedAt} /> · esc to interrupt)
+                      (<TurnElapsedClock turnStartedAt={turnStartedAt} /> · {tr('esc to interrupt', '按 Esc 中断')})
                     </span>
                   </div>
                 )}
@@ -671,33 +673,33 @@ export const Transcript: React.FC<TranscriptProps> = ({
                   <span className="session-loading-caret" aria-hidden="true">❯</span>
                   <span className="session-loading-op">
                     {loadingSession.action === 'session_new'
-                      ? 'INIT SESSION'
+                      ? tr('INIT SESSION', '初始化会话')
                       : loadingSession.action === 'session_fork'
-                        ? 'FORK SESSION'
-                        : 'ATTACH SESSION'}
+                        ? tr('FORK SESSION', '分叉会话')
+                        : tr('ATTACH SESSION', '载入会话')}
                   </span>
                   <span className="session-loading-rule" aria-hidden="true" />
                 </div>
                 <div className="session-loading-meta tabular">
-                  <span className="meta-k">SESSION</span>
+                  <span className="meta-k">{tr('SESSION', '会话')}</span>
                   <span className="meta-v" style={{ color: 'var(--fg-primary)' }}>
-                    {loadingSession.title || (loadingSession.action === 'session_new' ? 'New session' : 'Conversation')}
+                    {loadingSession.title || (loadingSession.action === 'session_new' ? tr('New session', '新会话') : tr('Conversation', '对话'))}
                   </span>
-                  <span className="meta-k">WORKDIR</span>
+                  <span className="meta-k">{tr('WORKDIR', '目录')}</span>
                   <span className="meta-v" style={{ color: 'var(--ansi-cyan)' }}>
                     {loadingSession.standalone
-                      ? 'standalone · isolated sandbox'
+                      ? tr('standalone · isolated sandbox', '独立对话 · 隔离沙箱')
                       : loadingSession.cwd.replace(/^\/Users\/[^/]+/, '~')}
                   </span>
-                  <span className="meta-k">BUFFER</span>
+                  <span className="meta-k">{tr('BUFFER', '缓冲')}</span>
                   <span className="meta-v session-loading-status">
                     <BrailleSpinner />
                     <span>
                       {loadingSession.action === 'session_new'
-                        ? 'allocating fresh context…'
+                        ? tr('allocating fresh context…', '正在初始化全新上下文…')
                         : loadingSession.action === 'session_fork'
-                          ? 'cloning branch transcript…'
-                          : 'replaying conversation buffer…'}
+                          ? tr('cloning branch transcript…', '正在克隆分支记录…')
+                          : tr('replaying conversation buffer…', '正在回放对话缓冲…')}
                     </span>
                   </span>
                 </div>
@@ -744,10 +746,10 @@ export const Transcript: React.FC<TranscriptProps> = ({
               className="selection-quote-btn"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => commitQuoteSelection(shownPill.text, shownPill.source)}
-              title="Quote selection in next prompt (⌘⇧Q)"
+              title={tr('Quote selection in next prompt (⌘⇧Q)', '将选中内容引用到输入框 (⌘⇧Q)')}
             >
               <span className="selection-quote-glyph" aria-hidden="true">❝</span>
-              <span>Quote</span>
+              <span>{tr('Quote', '引用')}</span>
             </button>
           </div>
         )}
@@ -759,7 +761,7 @@ export const Transcript: React.FC<TranscriptProps> = ({
             data-presence={jumpBtnPresence.phase}
             onClick={scrollToBottom}
           >
-            <span>↓ LATEST</span>
+            <span>{tr('↓ LATEST', '↓ 最新消息')}</span>
           </button>
         )}
       </div>

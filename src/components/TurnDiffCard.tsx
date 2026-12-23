@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import type { GitDiffFile, TurnGitDiff } from '../types/acp';
 import { FoldBody } from './FoldBody';
 
@@ -100,6 +101,7 @@ export const TurnDiffCard = React.memo(
     onGitMutated,
     onMarkReverted,
   }: TurnDiffCardProps) => {
+    const { tr } = useI18n();
     const canUseGit = gitEnabled && diff.source !== 'tool' && Boolean(diff.beforeTree);
     const [open, setOpen] = useState(globalExpanded ?? autoExpand);
     const [expandedFiles, setExpandedFiles] = useState<Record<string, boolean>>(() =>
@@ -236,10 +238,10 @@ export const TurnDiffCard = React.memo(
               {diff.reverted ? '↺' : '◈'}
             </span>
             <span className="turn-diff-title">
-              {diff.reverted ? 'prompt diff (reverted)' : 'prompt diff'}
+              {diff.reverted ? tr('prompt diff (reverted)', '本轮改动（已撤销）') : tr('prompt diff', '本轮改动')}
             </span>
             <span className="turn-diff-meta tabular">
-              {diff.files.length} {diff.files.length === 1 ? 'file' : 'files'}
+              {tr(`${diff.files.length} ${diff.files.length === 1 ? 'file' : 'files'}`, `${diff.files.length} 个文件`)}
             </span>
             <span className="tui-diff-stats tabular">
               <span className="stat-add">+{diff.totalAdditions}</span>
@@ -261,9 +263,9 @@ export const TurnDiffCard = React.memo(
                   className="tui-copy-btn"
                   disabled={busyAction !== null}
                   onClick={() => void stagePaths(diff.files.map((f) => f.path), 'stage-all')}
-                  title="Stage all files changed by this prompt"
+                  title={tr('Stage all files changed by this prompt', '暂存本轮修改的所有文件')}
                 >
-                  {busyAction === 'stage-all' ? '…' : '+stage'}
+                  {busyAction === 'stage-all' ? '…' : tr('+stage', '+暂存')}
                 </button>
               )}
 
@@ -271,7 +273,7 @@ export const TurnDiffCard = React.memo(
                 type="button"
                 className="tui-copy-btn"
                 onClick={onOpenGitPanel}
-                title="Open full Git Workbench"
+                title={tr('Open full Git Workbench', '打开完整 Git 工作台')}
               >
                 git
               </button>
@@ -285,14 +287,14 @@ export const TurnDiffCard = React.memo(
                       disabled={busyAction !== null}
                       onClick={() => void revertPaths(undefined)}
                     >
-                      confirm revert
+                      {tr('confirm revert', '确认撤销')}
                     </button>
                     <button
                       type="button"
                       className="tui-copy-btn"
                       onClick={() => setConfirmRevertAll(false)}
                     >
-                      cancel
+                      {tr('cancel', '取消')}
                     </button>
                   </>
                 ) : (
@@ -301,9 +303,9 @@ export const TurnDiffCard = React.memo(
                     className="tui-copy-btn"
                     disabled={busyAction !== null}
                     onClick={() => setConfirmRevertAll(true)}
-                    title="Revert all working-tree edits made by this prompt"
+                    title={tr('Revert all working-tree edits made by this prompt', '撤销本轮所有工作区修改')}
                   >
-                    revert
+                    {tr('revert', '撤销')}
                   </button>
                 ))}
             </div>
@@ -352,7 +354,7 @@ export const TurnDiffCard = React.memo(
                         data-copied={copiedPath === file.path}
                         onClick={() => void copyPatch(file)}
                       >
-                        {copiedPath === file.path ? 'copied' : 'patch'}
+                        {copiedPath === file.path ? tr('copied', '已复制') : tr('patch', '补丁')}
                       </button>
                       {canUseGit && !diff.reverted && (
                         <>
@@ -361,7 +363,7 @@ export const TurnDiffCard = React.memo(
                             className="tui-copy-btn"
                             disabled={busyAction !== null}
                             onClick={() => void stagePaths([file.path], `stage:${file.path}`)}
-                            title="Stage this file"
+                            title={tr('Stage this file', '暂存此文件')}
                           >
                             +
                           </button>
@@ -373,7 +375,7 @@ export const TurnDiffCard = React.memo(
                                 disabled={busyAction !== null}
                                 onClick={() => void revertPaths([file.path])}
                               >
-                                sure?
+                                {tr('sure?', '确认?')}
                               </button>
                               <button
                                 type="button"
@@ -381,9 +383,9 @@ export const TurnDiffCard = React.memo(
                                 disabled={busyAction !== null}
                                 onClick={() => setConfirmRevertFile(null)}
                                 aria-label="Cancel revert"
-                                title="Cancel revert"
+                                title={tr('Cancel revert', '取消撤销')}
                               >
-                                no
+                                {tr('no', '取消')}
                               </button>
                             </>
                           ) : (
@@ -392,7 +394,7 @@ export const TurnDiffCard = React.memo(
                               className="tui-copy-btn"
                               disabled={busyAction !== null}
                               onClick={() => setConfirmRevertFile(file.path)}
-                              title="Revert this file to pre-prompt state"
+                              title={tr('Revert this file to pre-prompt state', '撤销此文件到提问前状态')}
                             >
                               ↺
                             </button>

@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath } = require('node:url');
+const { setLocale, t } = require('./i18n.cjs');
 const { buildOpenWithSubmenu, listOpenWithApps } = require('./open-with.cjs');
 
 const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
@@ -47,15 +48,22 @@ function resolveFileLink(target, cwd) {
   return path.resolve(cwd, local);
 }
 
-function installPathContextMenus(win, origin) {
+function installPathContextMenus(win, origin, onLocaleChange) {
   const { clipboard, Menu, shell } = require('electron');
   const { saveImageAs } = require('./save-image.cjs');
   let popupSeq = 0;
 
   const isAppFrame = ({ senderFrame: frame }) =>
     frame && frame === win.webContents.mainFrame && frame.origin === origin;
+
+  win.webContents.ipc.on('agy:set-locale', (event, locale) => {
+    if (!isAppFrame(event)) return;
+    const next = setLocale(locale);
+    onLocaleChange?.(next);
+  });
+
   const revealItem = (target, enabled = true) => ({
-    label: process.platform === 'darwin' ? 'Show in Finder' : 'Show in File Manager',
+    label: process.platform === 'darwin' ? t('ctx.showInFinder') : t('ctx.showInFileManager'),
     enabled,
     click: () => shell.showItemInFolder(target),
   });
@@ -66,14 +74,14 @@ function installPathContextMenus(win, origin) {
     void shell.openPath(target).catch(() => {});
   };
   const fileItems = (file, apps, exists) => [
-    { label: 'Open', enabled: exists, click: () => openLocal(file) },
+    { label: t('ctx.open'), enabled: exists, click: () => openLocal(file) },
     ...(process.platform === 'darwin'
-      ? [{ label: 'Open With', enabled: exists, submenu: buildOpenWithSubmenu(win, file, apps, exists) }]
+      ? [{ label: t('ctx.openWith'), enabled: exists, submenu: buildOpenWithSubmenu(win, file, apps, exists) }]
       : []),
     { type: 'separator' },
-    { label: 'Copy File Path', click: () => clipboard.writeText(file) },
-    { label: 'Copy Enclosing Folder Path', click: () => clipboard.writeText(path.dirname(file)) },
-    { label: 'Copy File Name', click: () => clipboard.writeText(path.basename(file)) },
+    { label: t('ctx.copyFilePath'), click: () => clipboard.writeText(file) },
+    { label: t('ctx.copyFolderPath'), click: () => clipboard.writeText(path.dirname(file)) },
+    { label: t('ctx.copyFileName'), click: () => clipboard.writeText(path.basename(file)) },
     { type: 'separator' },
     revealItem(file, exists),
   ];
@@ -98,11 +106,11 @@ function installPathContextMenus(win, origin) {
     if (!parsed || parsed.origin === origin) return;
     const label = typeof linkText === 'string' ? linkText.trim() : '';
     const items = [
-      { label: 'Open in Browser', click: () => openExternal(parsed.href) },
+      { label: t('ctx.openInBrowser'), click: () => openExternal(parsed.href) },
       { type: 'separator' },
-      { label: 'Copy URL', click: () => clipboard.writeText(parsed.href) },
+      { label: t('ctx.copyUrl'), click: () => clipboard.writeText(parsed.href) },
       ...(label && label !== parsed.href
-        ? [{ label: 'Copy Link Text', click: () => clipboard.writeText(label) }]
+        ? [{ label: t('ctx.copyLinkText'), click: () => clipboard.writeText(label) }]
         : []),
     ];
     ++popupSeq;
@@ -129,8 +137,8 @@ function installPathContextMenus(win, origin) {
       }
     }
     const baseItems = [
-      { label: 'Copy Image', click: () => event.reply('agy:copy-chat-image', source) },
-      { label: 'Save Image As…', click: () => saveImageAs(win, source, name, origin) },
+      { label: t('ctx.copyImage'), click: () => event.reply('agy:copy-chat-image', source) },
+      { label: t('ctx.saveImageAs'), click: () => saveImageAs(win, source, name, origin) },
     ];
     if (file) {
       void popupWithApps(file, (apps, exists) => [
@@ -145,8 +153,8 @@ function installPathContextMenus(win, origin) {
       Menu.buildFromTemplate([
         ...baseItems,
         { type: 'separator' },
-        { label: 'Open Image in Browser', click: () => openExternal(remoteUrl) },
-        { label: 'Copy Image URL', click: () => clipboard.writeText(remoteUrl) },
+        { label: t('ctx.openImageInBrowser'), click: () => openExternal(remoteUrl) },
+        { label: t('ctx.copyImageUrl'), click: () => clipboard.writeText(remoteUrl) },
       ]).popup({ window: win });
       return;
     }
@@ -166,12 +174,12 @@ function installPathContextMenus(win, origin) {
     // Workspace paths are already plain filesystem paths, not Markdown URLs.
     if (!isSafeAbsolutePath(workspace)) return;
     void popupWithApps(workspace, (apps, exists) => [
-      { label: 'Open Folder', enabled: exists, click: () => openLocal(workspace) },
+      { label: t('ctx.openFolder'), enabled: exists, click: () => openLocal(workspace) },
       ...(process.platform === 'darwin'
-        ? [{ label: 'Open With', enabled: exists, submenu: buildOpenWithSubmenu(win, workspace, apps, exists) }]
+        ? [{ label: t('ctx.openWith'), enabled: exists, submenu: buildOpenWithSubmenu(win, workspace, apps, exists) }]
         : []),
       { type: 'separator' },
-      { label: 'Copy Workspace Path', click: () => clipboard.writeText(workspace) },
+      { label: t('ctx.copyWorkspacePath'), click: () => clipboard.writeText(workspace) },
       { type: 'separator' },
       revealItem(workspace, exists),
     ]);
@@ -187,14 +195,14 @@ function installPathContextMenus(win, origin) {
       : `$${tex}$`;
     const items = [
       ...(hasSelection ? [
-        { label: 'Copy Selection', click: () => win.webContents.copy() },
-        { label: 'Quote Selection', click: () => event.reply('agy:quote-selection') },
+        { label: t('ctx.copySelection'), click: () => win.webContents.copy() },
+        { label: t('ctx.quoteSelection'), click: () => event.reply('agy:quote-selection') },
         { type: 'separator' },
       ] : []),
-      { label: 'Copy TeX', click: () => clipboard.writeText(tex) },
-      { label: display ? 'Copy TeX ($$…$$)' : 'Copy TeX ($…$)', click: () => clipboard.writeText(delimited) },
+      { label: t('ctx.copyTex'), click: () => clipboard.writeText(tex) },
+      { label: display ? t('ctx.copyTexDisplay') : t('ctx.copyTexInline'), click: () => clipboard.writeText(delimited) },
       { type: 'separator' },
-      { label: 'Quote Formula', click: () => event.reply('agy:quote-text', delimited, role) },
+      { label: t('ctx.quoteFormula'), click: () => event.reply('agy:quote-text', delimited, role) },
     ];
     ++popupSeq;
     Menu.buildFromTemplate(items).popup({ window: win });
@@ -204,8 +212,8 @@ function installPathContextMenus(win, origin) {
     if (!isAppFrame(event)) return;
     ++popupSeq;
     Menu.buildFromTemplate([
-      { label: 'Copy', click: () => win.webContents.copy() },
-      { label: 'Quote Selection', click: () => event.reply('agy:quote-selection') },
+      { label: t('ctx.copy'), click: () => win.webContents.copy() },
+      { label: t('ctx.quoteSelection'), click: () => event.reply('agy:quote-selection') },
     ]).popup({ window: win });
   });
 }

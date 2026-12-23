@@ -18,6 +18,7 @@ import type { SculptureSpec } from '../data/physicsSculptures';
 import { SwarmSidePanel } from './SwarmBoard';
 import { TelemetryRail } from './TelemetryRail';
 import { BrailleSpinner, renderAsciiBar } from './TerminalWidgets';
+import { formatQuotaAgeLocalized, useI18n } from '../i18n';
 
 interface InspectorDrawerProps {
   theme?: ThemeId;
@@ -60,21 +61,21 @@ function formatQuotaAge(fetchedAt: string | undefined, nowMs: number): string | 
 }
 
 const SHORTCUTS = [
-  { keys: ['↵'], desc: 'Submit prompt' },
-  { keys: ['Shift', '↵'], desc: 'Insert newline' },
-  { keys: ['Shift', 'Tab'], desc: 'Cycle mode (Default / Accept / Auto / Plan)' },
-  { keys: ['Tab'], desc: 'Accept / command or @ file' },
-  { keys: ['Esc'], desc: 'Interrupt stream or close panel' },
-  { keys: ['Ctrl', 'O'], desc: 'Toggle all thinking & tool folds' },
-  { keys: ['Ctrl', 'R'], desc: 'Toggle Git Diff inspector pane' },
-  { keys: ['⌥', 'S'], desc: 'Toggle full-screen live Swarm Board' },
-  { keys: ['Ctrl', 'K'], desc: 'Quick-approve active permission' },
-  { keys: ['1', '2', '3'], desc: 'Choose permission option' },
-  { keys: ['⌘', 'K'], desc: 'Open fzf Command Palette' },
-  { keys: ['⌘', 'J'], desc: 'Find and jump to a prompt in this chat' },
-  { keys: ['⌘', '⇧', 'Q'], desc: 'Quote selected text or TeX formula' },
-  { keys: ['⌘', 'B'], desc: 'Toggle [01] Sessions pane' },
-  { keys: ['⌘', 'V'], desc: 'Paste clipboard image into prompt' },
+  { keys: ['↵'], desc: 'Submit prompt', zh: '发送消息' },
+  { keys: ['Shift', '↵'], desc: 'Insert newline', zh: '插入换行' },
+  { keys: ['Shift', 'Tab'], desc: 'Cycle mode (Default / Accept / Auto / Plan)', zh: '切换执行模式（Default / Accept / Auto / Plan）' },
+  { keys: ['Tab'], desc: 'Accept / command or @ file', zh: '补全 / 命令或 @ 文件' },
+  { keys: ['Esc'], desc: 'Interrupt stream or close panel', zh: '中断生成或关闭面板' },
+  { keys: ['Ctrl', 'O'], desc: 'Toggle all thinking & tool folds', zh: '全部展开 / 收起思考与工具记录' },
+  { keys: ['Ctrl', 'R'], desc: 'Toggle Git Diff inspector pane', zh: '切换 Git 差异检查面板' },
+  { keys: ['⌥', 'S'], desc: 'Toggle full-screen live Swarm Board', zh: '切换全屏实时 Swarm 协作面板' },
+  { keys: ['Ctrl', 'K'], desc: 'Quick-approve active permission', zh: '快速批准当前权限请求' },
+  { keys: ['1', '2', '3'], desc: 'Choose permission option', zh: '选择权限确认选项' },
+  { keys: ['⌘', 'K'], desc: 'Open fzf Command Palette', zh: '打开模糊搜索命令面板' },
+  { keys: ['⌘', 'J'], desc: 'Find and jump to a prompt in this chat', zh: '搜索并跳转到本会话中的提问' },
+  { keys: ['⌘', '⇧', 'Q'], desc: 'Quote selected text or TeX formula', zh: '引用选中文本或 TeX 公式' },
+  { keys: ['⌘', 'B'], desc: 'Toggle [01] Sessions pane', zh: '切换左侧会话栏' },
+  { keys: ['⌘', 'V'], desc: 'Paste clipboard image into prompt', zh: '将剪贴板图片粘贴到输入框' },
 ];
 
 export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
@@ -103,6 +104,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   onGitMutated,
   width = null,
 }) => {
+  const { locale, tr } = useI18n();
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [activeSculpture, setActiveSculpture] = useState<SculptureSpec | null>(null);
 
@@ -124,8 +126,8 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
   }, [onRefreshQuota]);
 
   const quotaAgeLabel = useMemo(
-    () => formatQuotaAge(quotaData?.fetchedAt, nowTick),
-    [quotaData?.fetchedAt, nowTick],
+    () => formatQuotaAgeLocalized(quotaData?.fetchedAt, nowTick, locale),
+    [quotaData?.fetchedAt, nowTick, locale],
   );
 
   const usagePct = usage.size > 0 ? Math.min(100, (usage.used / usage.size) * 100) : 0;
@@ -307,7 +309,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             />
           ) : (
             <div className="context-card" style={{ fontSize: 11.5, color: 'var(--fg-muted)' }}>
-              Git features are disabled in Settings (⌘, → Git).
+              {tr('Git features are disabled in Settings (⌘, → Git).', 'Git 功能已在设置中禁用（⌘, → Git）。')}
             </div>
           )
         )}
@@ -330,7 +332,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5 }}>
                 <span style={{ color: 'var(--fg-secondary)', fontWeight: 700 }}>
-                  ── CONTEXT WINDOW
+                  {tr('── CONTEXT WINDOW', '── 上下文窗口')}
                 </span>
                 <span
                   style={{
@@ -343,7 +345,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                     fontWeight: 700,
                   }}
                 >
-                  {isCompacting ? 'COMPACTING…' : isCompacted ? 'COMPACTED' : `${usagePct.toFixed(2)}%`}
+                  {isCompacting ? tr('COMPACTING…', '压缩中…') : isCompacted ? tr('COMPACTED', '已压缩') : `${usagePct.toFixed(2)}%`}
                 </span>
               </div>
 
@@ -384,50 +386,53 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                 <span>
                   {isCompacting
                     ? (usage.previousUsed || usage.used) > 0
-                      ? `summarizing ${((usage.previousUsed || usage.used) / 1000).toFixed(1)}k tok…`
-                      : 'summarizing history…'
+                      ? tr(
+                          `summarizing ${((usage.previousUsed || usage.used) / 1000).toFixed(1)}k tok…`,
+                          `正在摘要 ${((usage.previousUsed || usage.used) / 1000).toFixed(1)}k tok…`,
+                        )
+                      : tr('summarizing history…', '正在摘要历史记录…')
                     : isCompacted
                       ? prevUsagePct !== null
-                        ? `was ${prevUsagePct.toFixed(1)}% · ready`
-                        : 'checkpoint ready'
-                      : `${usage.used.toLocaleString()} used`}
+                        ? tr(`was ${prevUsagePct.toFixed(1)}% · ready`, `原 ${prevUsagePct.toFixed(1)}% · 已就绪`)
+                        : tr('checkpoint ready', '检查点就绪')
+                      : tr(`${usage.used.toLocaleString()} used`, `已用 ${usage.used.toLocaleString()}`)}
                 </span>
                 <span>
                   {isCompacting || isCompacted
-                    ? `${(usage.size / 1_000_000).toFixed(2)}M limit`
-                    : `${usage.size.toLocaleString()} limit`}
+                    ? tr(`${(usage.size / 1_000_000).toFixed(2)}M limit`, `上限 ${(usage.size / 1_000_000).toFixed(2)}M`)
+                    : tr(`${usage.size.toLocaleString()} limit`, `上限 ${usage.size.toLocaleString()}`)}
                 </span>
               </div>
 
               {isCompacted && (
                 <div className="context-compacted-note">
-                  Exact token usage updates on your next message.
+                  {tr('Exact token usage updates on your next message.', '精确 Token 占用将在发送下条消息后更新。')}
                 </div>
               )}
             </div>
 
             <div className="context-card tabular" style={{ fontSize: 11.5 }}>
-              <div style={{ color: 'var(--fg-secondary)', fontWeight: 700 }}>── SESSION TELEMETRY</div>
+              <div style={{ color: 'var(--fg-secondary)', fontWeight: 700 }}>{tr('── SESSION TELEMETRY', '── 会话统计')}</div>
               <div className="shortcut-row">
-                <span style={{ color: 'var(--fg-muted)' }}>input_tokens</span>
+                <span style={{ color: 'var(--fg-muted)' }}>{tr('input_tokens', '输入 Token')}</span>
                 <span>{totals.input.toLocaleString()}</span>
               </div>
               <div className="shortcut-row">
-                <span style={{ color: 'var(--fg-muted)' }}>cached_read</span>
+                <span style={{ color: 'var(--fg-muted)' }}>{tr('cached_read', '缓存命中')}</span>
                 <span style={{ color: 'var(--ansi-green)' }}>
                   {totals.cached.toLocaleString()} ({cacheRatio}%)
                 </span>
               </div>
               <div className="shortcut-row">
-                <span style={{ color: 'var(--fg-muted)' }}>thought_tokens</span>
+                <span style={{ color: 'var(--fg-muted)' }}>{tr('thought_tokens', '思考 Token')}</span>
                 <span style={{ color: 'var(--ansi-violet)' }}>{totals.thought.toLocaleString()}</span>
               </div>
               <div className="shortcut-row">
-                <span style={{ color: 'var(--fg-muted)' }}>output_tokens</span>
+                <span style={{ color: 'var(--fg-muted)' }}>{tr('output_tokens', '输出 Token')}</span>
                 <span>{totals.output.toLocaleString()}</span>
               </div>
               <div className="shortcut-row" style={{ borderBottom: 'none' }}>
-                <span style={{ color: 'var(--fg-muted)' }}>tool_calls</span>
+                <span style={{ color: 'var(--fg-muted)' }}>{tr('tool_calls', '工具调用')}</span>
                 <span>{totals.tools}</span>
               </div>
             </div>
@@ -438,7 +443,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               disabled={isStreaming || isCompacting}
               onClick={onRunCompact}
             >
-              {isCompacting ? 'COMPACTING CONTEXT…' : 'RUN /compact CHECKPOINT'}
+              {isCompacting ? tr('COMPACTING CONTEXT…', '正在压缩上下文…') : tr('RUN /compact CHECKPOINT', '执行 /compact 压缩检查点')}
             </button>
           </>
         )}
@@ -447,7 +452,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           <>
             <div className="inspector-quota-head">
               <div className="inspector-quota-title-group">
-                <span className="inspector-quota-title">── QUOTA</span>
+                <span className="inspector-quota-title">{tr('── QUOTA', '── 配额')}</span>
                 {quotaAgeLabel && !quotaRefreshing && (
                   <span className="quota-updated-age" title={quotaData?.fetchedAt}>
                     {quotaAgeLabel}
@@ -462,10 +467,10 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
               >
                 {quotaRefreshing ? (
                   <>
-                    <BrailleSpinner /> SYNCING
+                    <BrailleSpinner /> {tr('SYNCING', '同步中')}
                   </>
                 ) : (
-                  '[↻ REFRESH]'
+                  tr('[↻ REFRESH]', '[↻ 刷新]')
                 )}
               </button>
             </div>
@@ -473,7 +478,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             {quotaRefreshing && !quotaData && (
               <div className="context-card" style={{ fontSize: 11.5, color: 'var(--fg-muted)' }}>
                 <span>
-                  <BrailleSpinner /> querying local Antigravity quota service…
+                  <BrailleSpinner /> {tr('querying local Antigravity quota service…', '正在查询本地 Antigravity 配额服务…')}
                 </span>
               </div>
             )}
@@ -481,7 +486,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
             {quotaData && !quotaData.ok && (
               <div className="tui-system-msg" data-level="error">
                 <span>[ERR]</span>
-                <span>{quotaData.error || 'Failed to read quota from agy usage'}</span>
+                <span>{quotaData.error || tr('Failed to read quota from agy usage', '无法从 agy usage 读取配额信息')}</span>
               </div>
             )}
 
@@ -536,8 +541,8 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
                           {bucket.description
                             ? bucket.description
                             : hasReset
-                              ? `resets ${resetDate.toLocaleString()}`
-                              : 'full quota available'}
+                              ? tr(`resets ${resetDate.toLocaleString()}`, `重置于 ${resetDate.toLocaleString()}`)
+                              : tr('full quota available', '配额充足')}
                         </div>
                       </div>
                     );
@@ -557,7 +562,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           <div className="shortcut-table">
             {SHORTCUTS.map((sc) => (
               <div key={sc.desc} className="shortcut-row">
-                <span style={{ color: 'var(--fg-secondary)', paddingRight: 10 }}>{sc.desc}</span>
+                <span style={{ color: 'var(--fg-secondary)', paddingRight: 10 }}>{tr(sc.desc, sc.zh)}</span>
                 <span className="shortcut-keys">
                   {sc.keys.map((k) => (
                     <span key={k} className="keycap">
@@ -577,7 +582,7 @@ export const InspectorDrawer: React.FC<InspectorDrawerProps> = ({
           className="inspector-tps-footer tabular"
           data-phase={tokenRate.phase}
           onClick={() => onSelectTab('scope')}
-          title="Return to live throughput monitor"
+          title={tr('Return to live throughput monitor', '返回实时吞吐监控视图')}
         >
           <span className="tps-phase-tag">
             <span className="tps-led" data-phase={tokenRate.phase} />

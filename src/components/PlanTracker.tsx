@@ -1,7 +1,9 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 import type { PlanEntry } from '../types/acp';
 
 export const PlanTracker = React.memo(({ plan, live = false }: { plan: PlanEntry[]; live?: boolean }) => {
+  const { tr } = useI18n();
   const done = plan.filter(step => step.status === 'completed').length;
   const defaultOpen = live && done < plan.length;
   const [open, setOpen] = React.useState(defaultOpen);
@@ -35,7 +37,7 @@ export const PlanTracker = React.memo(({ plan, live = false }: { plan: PlanEntry
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
       <summary className="plan-bar-head tabular">
-        <span>Plan</span>
+        <span>{tr('Plan', '执行计划')}</span>
         <span aria-label={`${done} of ${plan.length} steps complete`}>{done}/{plan.length}</span>
       </summary>
       <ol ref={list} className="plan-items" aria-label="Plan steps">

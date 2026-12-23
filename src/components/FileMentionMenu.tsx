@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import type { PresencePhase } from '../hooks/usePresence';
+import { useI18n } from '../i18n';
 import type { WorkspaceFileEntry } from '../types/acp';
 
 interface FileMentionMenuProps {
@@ -26,6 +27,7 @@ export const FileMentionMenu: React.FC<FileMentionMenuProps> = ({
   onHover,
   onDismiss,
 }) => {
+  const { tr } = useI18n();
   const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -48,13 +50,13 @@ export const FileMentionMenu: React.FC<FileMentionMenuProps> = ({
       }}
     >
       <div className="floating-menu-head">
-        <span>── @ ATTACH FILE</span>
-        <span>{loading ? 'scanning…' : `${files.length} files`}</span>
+        <span>{tr('── @ ATTACH FILE', '── @ 附加文件')}</span>
+        <span>{loading ? tr('scanning…', '扫描中…') : tr(`${files.length} files`, `${files.length} 个文件`)}</span>
       </div>
       <div ref={listRef} className="floating-menu-list">
         {files.length === 0 ? (
           <div style={{ padding: '8px 10px', fontSize: 11.5, color: 'var(--fg-dim)' }}>
-            {loading ? 'scanning workspace tree…' : '(0 matching files)'}
+            {loading ? tr('scanning workspace tree…', '正在扫描工作区目录…') : tr('(0 matching files)', '（未找到匹配文件）')}
           </div>
         ) : (
           files.slice(0, 12).map((file, idx) => (

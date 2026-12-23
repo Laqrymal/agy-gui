@@ -20,6 +20,7 @@ import {
   resolveVerbForTheme,
   type ThinkingVerb,
 } from '../data/thinkingVerbs';
+import { useI18n } from '../i18n';
 import type { AttachmentItem, SlashCommandItem, ThemeId, TurnUsage } from '../types/acp';
 
 function normalizeMathDelimiters(md: string): string {
@@ -211,6 +212,7 @@ export const UserMessageBlock = React.memo(({
   onEditPrompt,
   onResendPrompt,
 }: UserMessageProps) => {
+  const { tr } = useI18n();
   const { extracted: promptCommands, remainder: bodyText } = useMemo(
     () => extractLeadingSlashCommands(text, commands, { allowEndOfText: true }),
     [text, commands],
@@ -282,9 +284,9 @@ export const UserMessageBlock = React.memo(({
                     type="button"
                     className="user-turn-action-btn"
                     onClick={() => onEditPrompt(text, attachments)}
-                    title="Load into prompt to edit"
+                    title={tr('Load into prompt to edit', '载入输入框重新编辑')}
                   >
-                    [edit]
+                    {tr('[edit]', '[编辑]')}
                   </button>
                 )}
                 {onResendPrompt && (
@@ -293,7 +295,7 @@ export const UserMessageBlock = React.memo(({
                     className="user-turn-action-btn"
                     disabled={isStreaming}
                     onClick={() => onResendPrompt(text, attachments)}
-                    title={isStreaming ? 'Wait for current turn to finish' : 'Resend this prompt'}
+                    title={isStreaming ? tr('Wait for current turn to finish', '请等待当前回复完成') : tr('Resend this prompt', '重新发送此消息')}
                   >
                     [↻]
                   </button>
@@ -313,6 +315,7 @@ interface CodeBlockWrapperProps {
 }
 
 const CodePre: React.FC<CodeBlockWrapperProps> = ({ children }) => {
+  const { tr } = useI18n();
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -372,7 +375,7 @@ const CodePre: React.FC<CodeBlockWrapperProps> = ({ children }) => {
           data-copied={copied}
           onClick={handleCopy}
         >
-          <span>{copied ? '[copied]' : '[copy]'}</span>
+          <span>{copied ? tr('[copied]', '[已复制]') : tr('[copy]', '[复制]')}</span>
         </button>
       </div>
       <pre>{children}</pre>

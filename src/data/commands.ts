@@ -161,6 +161,7 @@ export const TUI_LOCAL_COMMANDS: SlashCommandItem[] = [
   { name: 'fonts', description: 'Open Font & Appearance settings (text/code fonts, size)', source: 'tui' },
   { name: 'status', description: 'Show Antigravity backend version, tier, plugins & paths', source: 'tui' },
   { name: 'theme', description: 'Switch or cycle palette (/theme amber|paper|arasaka)', source: 'tui' },
+  { name: 'lang', description: 'Switch interface language (/lang en|zh)', source: 'tui' },
   { name: 'width', description: 'Set transcript width (/width 84ch|108ch|140ch|full)', source: 'tui' },
   { name: 'crt', description: 'Toggle CRT phosphor scanlines & terminal dot matrix', source: 'tui' },
   { name: 'fx', description: 'Set or cycle ambient effects (/fx full|calm|off)', source: 'tui' },

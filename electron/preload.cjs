@@ -122,6 +122,7 @@ contextBridge.exposeInMainWorld('agyDesktop', {
   ...(process.platform === 'darwin' && {
     setWindowAppearance: (opacity, blur) => ipcRenderer.send('agy:window-appearance', opacity, blur),
   }),
+  setLocale: (locale) => ipcRenderer.send('agy:set-locale', locale),
   onTrayAction: (cb) => {
     trayListeners.add(cb);
     if (pendingTrayActions.length > 0) {

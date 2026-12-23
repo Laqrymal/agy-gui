@@ -1,6 +1,7 @@
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { t } = require('./i18n.cjs');
 
 const CACHE_TTL_MS = 30_000;
 const MAX_APPS = 12;
@@ -117,24 +118,24 @@ async function chooseAndOpenWith(win, target) {
   if (process.platform !== 'darwin' || !win || win.isDestroyed()) return false;
   const { dialog } = require('electron');
   const result = await dialog.showOpenDialog(win, {
-    title: 'Open With',
+    title: t('dialog.openWith'),
     defaultPath: '/Applications',
     properties: ['openFile'],
-    filters: [{ name: 'Applications', extensions: ['app'] }],
+    filters: [{ name: t('dialog.applications'), extensions: ['app'] }],
   });
   if (result.canceled || !result.filePaths.length) return false;
   return openWithApp(result.filePaths[0], target);
 }
 
 function buildOpenWithSubmenu(win, target, apps, exists) {
-  if (!exists) return [{ label: 'File Not Found', enabled: false }];
+  if (!exists) return [{ label: t('ctx.fileNotFound'), enabled: false }];
   const items = apps.map((app) => ({
-    label: app.isDefault ? `${app.name} (Default)` : app.name,
+    label: app.isDefault ? `${app.name} ${t('ctx.defaultSuffix')}` : app.name,
     click: () => openWithApp(app.path, target),
   }));
   if (items.length > 0) items.push({ type: 'separator' });
   items.push({
-    label: 'Other…',
+    label: t('ctx.other'),
     click: () => { void chooseAndOpenWith(win, target); },
   });
   return items;

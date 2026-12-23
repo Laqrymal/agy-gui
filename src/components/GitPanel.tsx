@@ -8,6 +8,7 @@ import type {
 } from '../types/acp';
 import { FoldBody } from './FoldBody';
 import { UnifiedDiffLines } from './TurnDiffCard';
+import { useI18n } from '../i18n';
 
 type GitSubTab = 'changes' | 'log' | 'branches' | 'stash';
 
@@ -24,6 +25,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
   refreshSignal,
   onGitMutated,
 }) => {
+  const { tr } = useI18n();
   const [subTab, setSubTab] = useState<GitSubTab>('changes');
   const [status, setStatus] = useState<GitStatusResponse | null>(null);
   const [branches, setBranches] = useState<GitBranchInfo[]>([]);
@@ -270,7 +272,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
               ? 'git'
               : status.isGitRepo
                 ? `git:(${status.branch || 'HEAD'})`
-                : 'not a git repo'}
+                : tr('not a git repo', '非 Git 仓库')}
           </span>
           {status?.isGitRepo && status.headSha && (
             <span className="git-wb-sha tabular">{status.headSha}</span>
@@ -301,7 +303,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
             data-active={subTab === 'changes'}
             onClick={() => setSubTab('changes')}
           >
-            changes ({totalChanged})
+            {tr(`changes (${totalChanged})`, `改动 (${totalChanged})`)}
           </button>
           <button
             type="button"
@@ -309,7 +311,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
             data-active={subTab === 'log'}
             onClick={() => setSubTab('log')}
           >
-            log ({commits.length})
+            {tr(`log (${commits.length})`, `日志 (${commits.length})`)}
           </button>
           <button
             type="button"
@@ -317,7 +319,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
             data-active={subTab === 'branches'}
             onClick={() => setSubTab('branches')}
           >
-            branches ({branches.length})
+            {tr(`branches (${branches.length})`, `分支 (${branches.length})`)}
           </button>
           <button
             type="button"
@@ -325,7 +327,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
             data-active={subTab === 'stash'}
             onClick={() => setSubTab('stash')}
           >
-            stash ({stashes.length})
+            {tr(`stash (${stashes.length})`, `贮藏 (${stashes.length})`)}
           </button>
         </div>
       )}
@@ -338,7 +340,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
 
       {!loading && status && !status.isGitRepo && (
         <div className="context-card" style={{ fontSize: 11.5, color: 'var(--fg-muted)' }}>
-          {status.error || 'Open a git repository workspace to use diff, staging, commits, branches, and stashes.'}
+          {status.error || tr('Open a git repository workspace to use diff, staging, commits, branches, and stashes.', '请打开一个 Git 仓库工作区以使用差异、暂存、提交、分支与贮藏功能。')}
         </div>
       )}
 
@@ -364,7 +366,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                   void handleCommit(status.staged.length === 0 && totalChanged > 0);
                 }
               }}
-              placeholder="commit message… (⌘↵ commit)"
+              placeholder={tr('commit message… (⌘↵ commit)', '提交说明… (⌘↵ 提交)')}
               aria-label="Git commit message"
             />
             <div className="git-commit-actions">
@@ -373,9 +375,9 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                 className="settings-seg-btn"
                 data-active={amend}
                 onClick={() => setAmend((v) => !v)}
-                title="Amend previous commit"
+                title={tr('Amend previous commit', '追加修订上次提交')}
               >
-                amend
+                {tr('amend', '修订')}
               </button>
               <span style={{ flex: 1 }} />
               {amend && totalChanged === 0 && (
@@ -385,9 +387,9 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                   data-active="true"
                   disabled={!commitMsg.trim() || busy !== null}
                   onClick={() => void handleCommit(false)}
-                  title="Amend previous commit message"
+                  title={tr('Amend previous commit message', '修订上次提交说明')}
                 >
-                  {busy === 'commit' ? '…' : 'amend commit'}
+                  {busy === 'commit' ? '…' : tr('amend commit', '修订提交')}
                 </button>
               )}
               {status.staged.length > 0 && (
@@ -398,7 +400,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                   disabled={!commitMsg.trim() || busy !== null}
                   onClick={() => void handleCommit(false)}
                 >
-                  {busy === 'commit' ? '…' : `commit (${status.staged.length})`}
+                  {busy === 'commit' ? '…' : tr(`commit (${status.staged.length})`, `提交 (${status.staged.length})`)}
                 </button>
               )}
               {totalChanged > 0 && (
@@ -408,9 +410,9 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                   data-active={status.staged.length === 0}
                   disabled={!commitMsg.trim() || busy !== null}
                   onClick={() => void handleCommit(true)}
-                  title="Stage all changes and commit"
+                  title={tr('Stage all changes and commit', '暂存所有改动并提交')}
                 >
-                  stage &amp; commit
+                  {tr('stage & commit', '暂存并提交')}
                 </button>
               )}
             </div>
@@ -418,7 +420,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
 
           {totalChanged === 0 && !loading && (
             <div className="context-card" style={{ fontSize: 11.5, color: 'var(--fg-muted)' }}>
-              working tree clean (0 uncommitted changes)
+              {tr('working tree clean (0 uncommitted changes)', '工作区干净（0 处未提交改动）')}
             </div>
           )}
 
@@ -426,14 +428,14 @@ export const GitPanel: React.FC<GitPanelProps> = ({
           {status.staged.length > 0 && (
             <div className="git-group">
               <div className="git-group-head">
-                <span className="git-group-label">staged ({status.staged.length})</span>
+                <span className="git-group-label">{tr(`staged (${status.staged.length})`, `已暂存 (${status.staged.length})`)}</span>
                 <button
                   type="button"
                   className="tui-copy-btn"
                   disabled={busy !== null}
                   onClick={() => void runAction('unstage-all', '/api/git/unstage', { all: true }, 'unstaged all files')}
                 >
-                  unstage all
+                  {tr('unstage all', '全部取消暂存')}
                 </button>
               </div>
               {status.staged.map((file) => {
@@ -482,14 +484,14 @@ export const GitPanel: React.FC<GitPanelProps> = ({
           {status.unstaged.length > 0 && (
             <div className="git-group">
               <div className="git-group-head">
-                <span className="git-group-label">changes ({status.unstaged.length})</span>
+                <span className="git-group-label">{tr(`changes (${status.unstaged.length})`, `未暂存 (${status.unstaged.length})`)}</span>
                 <button
                   type="button"
                   className="tui-copy-btn"
                   disabled={busy !== null}
                   onClick={() => void runAction('stage-all', '/api/git/stage', { all: true }, 'staged all changes')}
                 >
-                  stage all
+                  {tr('stage all', '全部暂存')}
                 </button>
               </div>
               {status.unstaged.map((file) => {
@@ -535,7 +537,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                                 void runAction(`discard:${file.path}`, '/api/git/discard', { path: file.path }, `discarded ${file.path}`)
                               }
                             >
-                              sure?
+                              {tr('sure?', '确认?')}
                             </button>
                             <button
                               type="button"
@@ -543,9 +545,9 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                               disabled={busy !== null}
                               onClick={() => setConfirmDiscard(null)}
                               aria-label="Cancel discard"
-                              title="Cancel discard"
+                              title={tr('Cancel discard', '取消丢弃')}
                             >
-                              no
+                              {tr('no', '取消')}
                             </button>
                           </>
                         ) : (
@@ -554,7 +556,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                             className="tui-copy-btn"
                             disabled={busy !== null}
                             onClick={() => setConfirmDiscard(file.path)}
-                            title="Discard changes to this file"
+                            title={tr('Discard changes to this file', '丢弃此文件的修改')}
                           >
                             ×
                           </button>
@@ -577,7 +579,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
         <div key="git-log" className="git-section-stack tty-buffer-redraw">
           {commits.length === 0 ? (
             <div className="context-card" style={{ fontSize: 11.5, color: 'var(--fg-muted)' }}>
-              no commits yet
+              {tr('no commits yet', '暂无提交记录')}
             </div>
           ) : (
             commits.map((c) => {
@@ -601,12 +603,12 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                     <div className="git-log-diff">
                       {loadingCommitSha === c.sha && (
                         <div style={{ fontSize: 11, color: 'var(--fg-dim)', padding: '6px 8px' }}>
-                          loading commit patch…
+                          {tr('loading commit patch…', '正在加载提交差异…')}
                         </div>
                       )}
                       {files && files.length === 0 && (
                         <div style={{ fontSize: 11, color: 'var(--fg-dim)', padding: '6px 8px' }}>
-                          (empty commit diff)
+                          {tr('(empty commit diff)', '（空提交差异）')}
                         </div>
                       )}
                       {files?.map((f) => (
@@ -641,7 +643,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
               className="settings-input"
               value={newBranchName}
               onChange={(e) => setNewBranchName(e.target.value)}
-              placeholder="new branch name…"
+              placeholder={tr('new branch name…', '新分支名称…')}
               aria-label="New branch name"
             />
             <button
@@ -650,7 +652,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
               data-active={Boolean(newBranchName.trim())}
               disabled={!newBranchName.trim() || busy !== null}
             >
-              + create
+              {tr('+ create', '+ 创建')}
             </button>
           </form>
 
@@ -674,7 +676,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                       void runAction(`checkout:${b.name}`, '/api/git/checkout', { branch: b.name }, `switched to ${b.name}`)
                     }
                   >
-                    checkout
+                    {tr('checkout', '切换')}
                   </button>
                 )}
               </div>
@@ -692,7 +694,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
               className="settings-input"
               value={stashMsg}
               onChange={(e) => setStashMsg(e.target.value)}
-              placeholder="optional stash label…"
+              placeholder={tr('optional stash label…', '可选贮藏备注…')}
               aria-label="Stash label"
             />
             <button
@@ -701,13 +703,13 @@ export const GitPanel: React.FC<GitPanelProps> = ({
               data-active={totalChanged > 0}
               disabled={totalChanged === 0 || busy !== null}
             >
-              stash
+              {tr('stash', '贮藏')}
             </button>
           </form>
 
           {stashes.length === 0 ? (
             <div className="context-card" style={{ fontSize: 11.5, color: 'var(--fg-muted)' }}>
-              no saved stashes
+              {tr('no saved stashes', '暂无已保存的贮藏')}
             </div>
           ) : (
             <div className="git-branch-list">
@@ -729,7 +731,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                         void runAction(`apply:${st.index}`, '/api/git/stash/apply', { index: st.index, pop: false }, `applied ${st.ref}`)
                       }
                     >
-                      apply
+                      {tr('apply', '应用')}
                     </button>
                     <button
                       type="button"
@@ -739,7 +741,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                         void runAction(`pop:${st.index}`, '/api/git/stash/apply', { index: st.index, pop: true }, `popped ${st.ref}`)
                       }
                     >
-                      pop
+                      {tr('pop', '弹出')}
                     </button>
                     {confirmDropStash === st.index ? (
                       <>
@@ -751,7 +753,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                             void runAction(`drop:${st.index}`, '/api/git/stash/drop', { index: st.index }, `dropped ${st.ref}`)
                           }
                         >
-                          sure?
+                          {tr('sure?', '确认?')}
                         </button>
                         <button
                           type="button"
@@ -759,9 +761,9 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                           disabled={busy !== null}
                           onClick={() => setConfirmDropStash(null)}
                           aria-label="Cancel drop stash"
-                          title="Cancel drop stash"
+                          title={tr('Cancel drop stash', '取消删除贮藏')}
                         >
-                          no
+                          {tr('no', '取消')}
                         </button>
                       </>
                     ) : (
@@ -771,7 +773,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({
                         disabled={busy !== null}
                         onClick={() => setConfirmDropStash(st.index)}
                       >
-                        drop
+                        {tr('drop', '删除')}
                       </button>
                     )}
                   </div>

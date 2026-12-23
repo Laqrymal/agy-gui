@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 import type { ThemeId } from '../types/acp';
 
 interface TopBarProps {
@@ -23,8 +24,14 @@ function SidebarFoldButton({ side, expanded, motionEpoch = 0, onToggle }: {
   motionEpoch?: number;
   onToggle: () => void;
 }) {
+  const { tr } = useI18n();
   const action = expanded ? 'Fold' : 'Unfold';
   const label = `${action} ${side} sidebar`;
+  const titleText =
+    side === 'left'
+      ? tr(`${label} (⌘B)`, `${expanded ? '收起' : '展开'}左侧栏 (⌘B)`)
+      : tr(label, `${expanded ? '收起' : '展开'}右侧栏`);
+  const visibleLabel = tr(action.toLowerCase(), expanded ? '收起' : '展开');
   const pointsLeft = expanded ? side === 'left' : side === 'right';
   return (
     <button
@@ -35,7 +42,7 @@ function SidebarFoldButton({ side, expanded, motionEpoch = 0, onToggle }: {
       aria-controls={side === 'left' ? 'sessions-sidebar' : 'inspector-sidebar'}
       aria-expanded={expanded}
       aria-label={label}
-      title={side === 'left' ? label + ' (⌘B)' : label}
+      title={titleText}
       onClick={onToggle}
     >
       <span
@@ -46,7 +53,7 @@ function SidebarFoldButton({ side, expanded, motionEpoch = 0, onToggle }: {
       >
         {pointsLeft ? '‹' : '›'}
       </span>
-      <span className="sidebar-fold-label">{action.toLowerCase()}</span>
+      <span className="sidebar-fold-label">{visibleLabel}</span>
     </button>
   );
 }
@@ -66,10 +73,11 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleInspector,
   onOpenPalette,
 }) => {
+  const { tr } = useI18n();
   const rawShortCwd = cwd.replace(/^\/Users\/[^/]+/, '~');
   const cwdParts = rawShortCwd.split('/').filter(Boolean);
   const shortCwd = isStandalone
-    ? 'standalone (isolated)'
+    ? tr('standalone (isolated)', '独立对话（隔离）')
     : rawShortCwd.length > 38 && cwdParts.length > 2
       ? `${cwdParts[0]}/…/${cwdParts.slice(-2).join('/')}`
       : rawShortCwd;
@@ -95,7 +103,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="topbar-cwd"
           data-standalone={isStandalone || undefined}
           onClick={onPickFolder}
-          title={isStandalone ? 'Standalone isolated chat — click to open a workspace folder' : `Workspace: ${cwd} — click to switch folder`}
+          title={
+            isStandalone
+              ? tr('Standalone isolated chat — click to open a workspace folder', '独立隔离对话 — 点击打开工作区文件夹')
+              : tr(`Workspace: ${cwd} — click to switch folder`, `工作区：${cwd} — 点击切换文件夹`)
+          }
         >
           <span className="topbar-cwd-prefix">tty0:</span>
           <span className="topbar-cwd-text">{shortCwd}</span>
@@ -106,7 +118,13 @@ export const TopBar: React.FC<TopBarProps> = ({
         <span
           className="quiet-seg-btn"
           data-active={acpReady}
-          title={isStreaming ? 'Antigravity ACP streaming' : acpReady ? 'Connected to agy acp' : 'Connecting to agy acp…'}
+          title={
+            isStreaming
+              ? tr('Antigravity ACP streaming', 'Antigravity ACP 正在流式响应')
+              : acpReady
+                ? tr('Connected to agy acp', '已连接到 agy acp')
+                : tr('Connecting to agy acp…', '正在连接 agy acp…')
+          }
         >
           <span
             className="tty-status-dot"
@@ -129,7 +147,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           className="quiet-link"
           onClick={onOpenPalette}
-          title="Command Palette — themes, CRT, diff, usage, shortcuts (Cmd+K)"
+          title={tr('Command Palette — themes, CRT, diff, usage, shortcuts (Cmd+K)', '命令面板 — 主题、语言、CRT、差异、配额、快捷键 (⌘K)')}
         >
           ^K
         </button>

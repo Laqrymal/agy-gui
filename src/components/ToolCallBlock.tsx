@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import type { ToolCallItem } from '../types/acp';
 import { FoldBody } from './FoldBody';
 import { ChatImage } from './ChatImage';
@@ -8,8 +9,13 @@ interface ToolCallBlockProps {
   globalExpanded: boolean | null;
 }
 
-const STATUS_LABELS: Record<ToolCallItem['status'], string> = {
-  pending: 'Pending', in_progress: 'Running', completed: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', unconfirmed: 'Outcome not reported',
+const STATUS_LABELS: Record<ToolCallItem['status'], { en: string; zh: string }> = {
+  pending: { en: 'Pending', zh: '等待中' },
+  in_progress: { en: 'Running', zh: '运行中' },
+  completed: { en: 'Succeeded', zh: '已完成' },
+  failed: { en: 'Failed', zh: '已失败' },
+  cancelled: { en: 'Cancelled', zh: '已取消' },
+  unconfirmed: { en: 'Outcome not reported', zh: '未返回结果' },
 };
 
 function formatToolDisplayName(name: string, kind?: string): string {
@@ -107,6 +113,7 @@ const ToolOutput = React.memo(({ parts }: { parts: DetailPart[] }) => (
 ));
 
 export const ToolCallBlock = React.memo(({ tool, globalExpanded }: ToolCallBlockProps) => {
+  const { locale, tr } = useI18n();
   const hasDiff = tool.outputParts.some((p) => p.type === 'diff');
   const [open, setOpen] = useState(
     tool.status !== 'completed' && (globalExpanded ?? (hasDiff || tool.status === 'failed'))
@@ -154,27 +161,35 @@ export const ToolCallBlock = React.memo(({ tool, globalExpanded }: ToolCallBlock
 
   const displayName = formatToolDisplayName(tool.name, tool.kind);
   const argPreview = extractArgPreview(tool);
-  const label = STATUS_LABELS[tool.status];
-  const statusDetail = tool.exitCode === undefined ? label : `${label} · exit code ${tool.exitCode}`;
+  const label = STATUS_LABELS[tool.status][locale];
+  const statusDetail =
+    tool.exitCode === undefined
+      ? label
+      : `${label} · ${tr('exit code', '退出码')} ${tool.exitCode}`;
 
   const summaryLine = useMemo(() => {
-    if (tool.status === 'pending') return 'queued…';
-    if (tool.status === 'in_progress') return 'running…';
+    if (tool.status === 'pending') return tr('queued…', '排队中…');
+    if (tool.status === 'in_progress') return tr('running…', '运行中…');
     for (const part of tool.outputParts) {
-      if (part.type === 'image') return 'Image result';
+      if (part.type === 'image') return tr('Image result', '图像结果');
       if (part.type === 'diff') {
         const adds = part.newText ? part.newText.split('\n').length : 0;
         const dels = part.oldText ? part.oldText.split('\n').length : 0;
-        return `patched ${part.path} (+${adds} / -${dels} lines)`;
+        return tr(
+          `patched ${part.path} (+${adds} / -${dels} lines)`,
+          `已修改 ${part.path} (+${adds} / -${dels} 行)`,
+        );
       }
       if (part.type === 'text' && part.text.trim()) {
         const lines = part.text.trim().split('\n');
         const firstLine = lines[0].slice(0, 96);
-        return lines.length > 1 ? `${firstLine}  [${lines.length} lines]` : firstLine;
+        return lines.length > 1
+          ? `${firstLine}  [${lines.length} ${tr('lines', '行')}]`
+          : firstLine;
       }
     }
     return statusDetail;
-  }, [tool.status, tool.outputParts, statusDetail]);
+  }, [tool.status, tool.outputParts, statusDetail, tr]);
 
   const details = useMemo(() => tool.outputParts.filter(part => part.type !== 'image'), [tool.outputParts]);
   const hasExpandableBody = details.length > 0;

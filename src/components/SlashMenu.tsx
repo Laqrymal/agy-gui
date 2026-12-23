@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { classifySlashCommand, slashCommandBadgeMeta } from '../data/commands';
 import type { PresencePhase } from '../hooks/usePresence';
+import { localizeCommandDescription, useI18n } from '../i18n';
 import type { SlashCommandItem } from '../types/acp';
 
 interface SlashMenuProps {
@@ -18,6 +19,7 @@ export const SlashMenu: React.FC<SlashMenuProps> = ({
   onSelect,
   onHover,
 }) => {
+  const { locale, tr } = useI18n();
   const listRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -30,8 +32,8 @@ export const SlashMenu: React.FC<SlashMenuProps> = ({
   return (
     <div className="tui-floating-menu tty-popup" data-presence={presence} role="listbox" aria-label="Slash commands">
       <div className="floating-menu-head">
-        <span>── / COMMANDS &amp; SKILLS ({commands.length})</span>
-        <span>↑↓ move · ↵/Tab pick · Esc close</span>
+        <span>{tr(`── / COMMANDS & SKILLS (${commands.length})`, `── / 命令与技能 (${commands.length})`)}</span>
+        <span>{tr('↑↓ move · ↵/Tab pick · Esc close', '↑↓ 移动 · ↵/Tab 选择 · Esc 关闭')}</span>
       </div>
       <div ref={listRef} className="floating-menu-list">
         {commands.map((cmd, idx) => {
@@ -55,7 +57,7 @@ export const SlashMenu: React.FC<SlashMenuProps> = ({
               <span className="menu-cmd-name">
                 {idx === activeIndex ? '❯ ' : '  '}/{cmd.name}
               </span>
-              <span className="menu-cmd-desc">{cmd.description}</span>
+              <span className="menu-cmd-desc">{localizeCommandDescription(cmd.name, cmd.description, locale)}</span>
               <span className="menu-badge" data-kind={kind}>
                 <span className="menu-badge-glyph" aria-hidden="true">{badge.glyph}</span>
                 <span>{badge.label}</span>

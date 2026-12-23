@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useI18n } from '../i18n';
 import type { CompactEntryData } from '../types/acp';
 import { TerminalShimmerText } from './TerminalWidgets';
 
@@ -141,6 +142,7 @@ const CompactArrowIcon: React.FC = () => (
 );
 
 export const CompactStatusBlock: React.FC<CompactStatusBlockProps> = React.memo(({ compact }) => {
+  const { tr } = useI18n();
   const isRunning = compact.status === 'running';
   const [now, setNow] = useState(() => Date.now());
 
@@ -168,10 +170,10 @@ export const CompactStatusBlock: React.FC<CompactStatusBlockProps> = React.memo(
 
   const runningStage =
     elapsedMs < 2500
-      ? 'reading conversation history…'
+      ? tr('reading conversation history…', '正在读取对话历史…')
       : elapsedMs < 9000
-        ? 'summarizing context into checkpoint…'
-        : 'finalizing compacted checkpoint…';
+        ? tr('summarizing context into checkpoint…', '正在总结上下文为检查点…')
+        : tr('finalizing compacted checkpoint…', '正在完成压缩检查点…');
 
   return (
     <div
@@ -190,15 +192,15 @@ export const CompactStatusBlock: React.FC<CompactStatusBlockProps> = React.memo(
 
           {isRunning ? (
             <span className="compact-title">
-              <TerminalShimmerText text="Compacting context" />
+              <TerminalShimmerText text={tr('Compacting context', '正在压缩上下文')} />
             </span>
           ) : (
             <span className="compact-title">
               {compact.status === 'completed'
-                ? 'Context compacted'
+                ? tr('Context compacted', '上下文已压缩')
                 : compact.status === 'cancelled'
-                  ? 'Compaction cancelled'
-                  : 'Compaction failed'}
+                  ? tr('Compaction cancelled', '已取消压缩')
+                  : tr('Compaction failed', '上下文压缩失败')}
             </span>
           )}
 
@@ -223,14 +225,14 @@ export const CompactStatusBlock: React.FC<CompactStatusBlockProps> = React.memo(
                     {formatTokensShort(compact.beforeUsed!)} ({formatPct(compact.beforeUsed!, beforeSize)})
                   </span>
                   <CompactArrowIcon />
-                  <span className="compact-ready-tag">checkpoint ready</span>
+                  <span className="compact-ready-tag">{tr('checkpoint ready', '检查点就绪')}</span>
                 </>
               ) : hasAfter ? (
                 <span className="compact-after">
                   {formatTokensShort(compact.afterUsed!)} ({formatPct(compact.afterUsed!, afterSize)})
                 </span>
               ) : (
-                <span className="compact-ready-tag">checkpoint saved</span>
+                <span className="compact-ready-tag">{tr('checkpoint saved', '检查点已保存')}</span>
               )}
             </span>
           )}
@@ -238,7 +240,7 @@ export const CompactStatusBlock: React.FC<CompactStatusBlockProps> = React.memo(
 
         <div className="compact-meta tabular">
           {isRunning ? (
-            <span>{formatDuration(elapsedMs)} · esc to interrupt</span>
+            <span>{formatDuration(elapsedMs)} · {tr('esc to interrupt', '按 Esc 中断')}</span>
           ) : (
             <>
               {!compact.replayed && elapsedMs > 0 && <span>{formatDuration(elapsedMs)}</span>}
@@ -247,7 +249,7 @@ export const CompactStatusBlock: React.FC<CompactStatusBlockProps> = React.memo(
               ) : null}
               {compact.summaryTokens ? (
                 <span className="compact-summary-tok">
-                  {formatTokensShort(compact.summaryTokens)} summary
+                  {formatTokensShort(compact.summaryTokens)} {tr('summary', '摘要')}
                 </span>
               ) : null}
             </>
