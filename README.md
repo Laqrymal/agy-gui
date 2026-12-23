@@ -45,7 +45,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
   - Press `ArrowUp` on an empty prompt to pop and edit the last queued message.
 - **Rich Terminal Transcript**
   - Streaming thought/reasoning traces with line-by-line phosphor animation and smart auto-scroll.
-  - Syntax-highlighted code blocks, KaTeX math rendering (with raw TeX selection copy/quote), inline image lightbox, file-link context menus (*Copy Path / Show in Finder*), and per-turn diff cards with one-click revert.
+  - Syntax-highlighted code blocks, KaTeX math rendering (with raw TeX selection copy/quote), inline image lightbox, native right-click context menus (*Open / Open With ▸ / Copy Path / Copy URL / Show in Finder* for files, diff rows, images, Markdown links, bare URLs, and workspace folders), and per-turn diff cards with one-click revert.
 - **Observatory Right Rail**
   - Interactive 3D ASCII physics sculpture, interactive phosphor-dot Gemini portrait, live context window with dedicated `/compact` progress and before/after reduction receipts, 5h/weekly quota bars (auto-refreshing), and real-time token throughput sparkline.
   - Built-in **Git Diff** panel (stage, unstage, discard, branches, stashes, commit) and **Context / Usage / Shortcuts** tabs.
@@ -63,7 +63,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 
 ## Install (macOS DMG)
 
-1. Download **`AGY-0.1.9-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
+1. Download **`AGY-0.1.10-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
 2. Open the `.dmg` and drag **`AGY.app`** into **`Applications`**.
 3. **First launch (ad-hoc signed build):** Because this release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS Gatekeeper will quarantine downloaded copies. To open it safely:
    - Run once in Terminal:
