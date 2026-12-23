@@ -244,3 +244,60 @@ test('ARASAKA theme activates cleanly with pure matte-black spine, Katana input 
   assert.equal(await page.locator('.arasaka-braille-logo').count(), 0);
   assert.equal((await page.locator('.dock-caret-glyph').innerText()).trim(), '❯');
 });
+
+test('ARASAKA tool call lights blink crimson and flash silver on completion (never yellow or green)', async (t) => {
+  const page = await openRenderer(t, { viewport: { width: 1280, height: 800 }, reducedMotion: 'no-preference' });
+  await page.waitForFunction(() => window.messages.some((m) => m.type === 'session_new'));
+  const emit = (packet) => page.evaluate((event) => window.emit(event), packet);
+  const input = page.getByRole('textbox', { name: 'Prompt input' });
+
+  await input.fill('/theme arasaka');
+  await input.press('Enter');
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') === 'arasaka');
+
+  await input.fill('Check tool dot flash');
+  await input.press('Enter');
+  const req = await page.waitForFunction(() => window.messages.find((m) => m.type === 'prompt'));
+  const { reqId } = await req.jsonValue();
+  await emit({ type: 'turn_started', sessionId: 'A', reqId });
+  await emit({
+    type: 'session_update',
+    params: {
+      sessionId: 'A',
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'tc-flash-1',
+        title: 'Read README',
+        kind: 'read',
+        status: 'in_progress',
+      },
+    },
+  });
+
+  const glyph = page.locator('.tool-status-glyph').first();
+  await glyph.waitFor({ state: 'visible' });
+  const running = await glyph.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { color: cs.color, animationName: cs.animationName };
+  });
+  assert.equal(running.color, 'rgb(220, 30, 50)', 'Running ARASAKA tool dot must be crimson');
+  assert.equal(running.animationName, 'arasaka-tool-dot-blink', 'Running ARASAKA tool dot must use crimson blink');
+
+  await emit({
+    type: 'session_update',
+    params: {
+      sessionId: 'A',
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'tc-flash-1',
+        status: 'completed',
+      },
+    },
+  });
+  await page.waitForFunction(() => document.querySelector('.tool-status-glyph')?.classList.contains('tty-tool-flash'));
+  const flash = await glyph.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { color: cs.color, animationName: cs.animationName };
+  });
+  assert.equal(flash.animationName, 'arasaka-tool-flash', 'Completed ARASAKA tool dot must flash silver, not green');
+});

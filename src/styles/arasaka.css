@@ -866,10 +866,39 @@
   color: #d4d4d4;
 }
 
+[data-theme='arasaka'] .tool-status-glyph.tty-tool-flash {
+  animation-name: arasaka-tool-flash;
+}
+
 [data-theme='arasaka'] .tool-status-glyph[data-status='in_progress'],
 [data-theme='arasaka'] .tool-status-glyph[data-status='pending'] {
   color: #dc1e32;
   text-shadow: 0 0 6px rgba(220, 30, 50, 0.85);
+  animation-name: arasaka-tool-dot-blink;
+}
+
+@keyframes arasaka-tool-dot-blink {
+  0%,
+  49% {
+    opacity: 1;
+    text-shadow: 0 0 6px rgba(220, 30, 50, 0.85);
+  }
+  50%,
+  100% {
+    opacity: 0.2;
+    text-shadow: none;
+  }
+}
+
+@keyframes arasaka-tool-flash {
+  0% {
+    background: #d4d4d4;
+    color: #050505;
+  }
+  100% {
+    background: transparent;
+    color: #d4d4d4;
+  }
 }
 
 [data-theme='arasaka'] .tool-status-glyph[data-status='failed'],
