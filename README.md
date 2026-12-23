@@ -16,13 +16,13 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 
 ## Gallery & Themes
 
-| **Obsidian Amber · KaTeX Math, Code & Observatory** | **Cytus OS · Git Workbench & Mid-Turn Queue** |
+| **Obsidian Amber · KaTeX Math, Code & Observatory** | **ARASAKA · Braille Dot-Matrix Deck & Monolith UI** |
 | :---: | :---: |
-| ![AGY Obsidian Amber conversation with KaTeX math, code highlighting, and Observatory rail](docs/screenshots/hero-obsidian.png) | ![AGY Cytus OS with Git Workbench and mid-turn prompt queue](docs/screenshots/git-workbench-cytus.png) |
+| ![AGY Obsidian Amber conversation with KaTeX math, code highlighting, and Observatory rail](docs/screenshots/hero-obsidian.png) | ![AGY ARASAKA theme welcome screen with official Braille dot-matrix crest and tactical HUD](docs/screenshots/arasaka-welcome.png) |
 
-| **Phosphor Slate · Isolated Standalone Chats** | **Chalkboard Light · Full Light-Mode Parity** |
+| **ARASAKA · Aligned Trace Rail & Silver/Crimson Tools** | **Chalkboard Light · Full Light-Mode Parity** |
 | :---: | :---: |
-| ![AGY Phosphor Slate showing isolated standalone chat and welcome banner](docs/screenshots/standalone-phosphor.png) | ![AGY Chalkboard Light theme with KaTeX math and Observatory rail](docs/screenshots/theme-chalkboard-light.png) |
+| ![AGY ARASAKA conversation with aligned user prompt bar, silver/crimson tool calls, and KaTeX math](docs/screenshots/arasaka-transcript.png) | ![AGY Chalkboard Light theme with KaTeX math and Observatory rail](docs/screenshots/theme-chalkboard-light.png) |
 
 ---
 
@@ -50,7 +50,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
   - Interactive 3D ASCII physics sculpture, interactive phosphor-dot Gemini portrait, live context window with dedicated `/compact` progress and before/after reduction receipts, 5h/weekly quota bars (auto-refreshing), and real-time token throughput sparkline.
   - Built-in **Git Diff** panel (stage, unstage, discard, branches, stashes, commit) and **Context / Usage / Shortcuts** tabs.
 - **Themes & Window Glass**
-  - Three active TUI themes (*Obsidian Amber*, *Chalkboard Light*, and the new *ARASAKA* monolith theme with Braille dot-matrix deck), CRT scanline toggle, motion/FX levels, and configurable macOS translucent window glass.
+  - Three active TUI themes (*Obsidian Amber*, *Chalkboard Light*, and *ARASAKA* with Bayer-dithered Braille dot-matrix art and silver/crimson tool call states), clickable visual swatch cards in **Settings → Appearance**, automatic per-theme contrast fallback for custom text colors, CRT scanline toggle, motion/FX levels, unfocused-window animation pausing, and configurable macOS translucent window glass.
 
 ---
 
@@ -63,7 +63,7 @@ A native macOS desktop GUI for the Antigravity CLI (`agy`), combining a crisp te
 
 ## Install (macOS DMG)
 
-1. Download **`AGY-0.1.8-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
+1. Download **`AGY-0.1.9-macOS-arm64.dmg`** from the [Releases](https://github.com/Laqrymal/agy-gui/releases) page (and optionally verify its SHA-256 checksum against `SHA256SUMS.txt`).
 2. Open the `.dmg` and drag **`AGY.app`** into **`Applications`**.
 3. **First launch (ad-hoc signed build):** Because this release is ad-hoc signed rather than notarized with a paid Apple Developer certificate, macOS Gatekeeper will quarantine downloaded copies. To open it safely:
    - Run once in Terminal:
