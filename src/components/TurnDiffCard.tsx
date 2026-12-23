@@ -326,6 +326,7 @@ export const TurnDiffCard = React.memo(
                     <button
                       type="button"
                       className="turn-diff-file-btn"
+                      data-file-target={file.path}
                       onClick={() => toggleFile(file.path)}
                       aria-expanded={fileOpen}
                     >

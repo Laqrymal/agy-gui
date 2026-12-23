@@ -20,11 +20,29 @@ ipcRenderer.on('agy:quote-selection', () => {
   window.dispatchEvent(new CustomEvent('agy:quote-selection'));
 });
 
+function findHttpUrlAtPoint(x, y) {
+  const range = document.caretRangeFromPoint?.(x, y);
+  const node = range?.startContainer;
+  if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+  const text = node.textContent || '';
+  const re = /https?:\/\/[^\s<>"'`)\]]+/gi;
+  let match;
+  while ((match = re.exec(text)) !== null) {
+    const start = match.index;
+    const raw = match[0].replace(/[.,;:!?]+$/, '');
+    const end = start + raw.length;
+    if (range.startOffset >= start && range.startOffset <= end) {
+      return raw;
+    }
+  }
+  return null;
+}
+
 document.addEventListener('contextmenu', event => {
   if (!event.isTrusted || !(event.target instanceof Element)) return;
   imageContext = undefined;
   const img = event.target;
-  if (img instanceof HTMLImageElement && img.matches('.transcript-scroll .chat-image, .lightbox-img, .attachment-chip img') &&
+  if (img instanceof HTMLImageElement && img.matches('.transcript-scroll .chat-image, .lightbox-img, .attachment-chip img, .swarm-reader-markdown .chat-image') &&
       img.complete && img.naturalWidth) {
     event.preventDefault();
     // Native context-menu events omit the source of large embedded images.
@@ -38,11 +56,17 @@ document.addEventListener('contextmenu', event => {
     ipcRenderer.send('agy:workspace-menu', row.dataset.workspacePath);
     return;
   }
-  const link = event.target.closest('.assistant-markdown :is(a, .chat-image-button)[data-file-target]');
+  const link = event.target.closest('.assistant-markdown :is(a, .chat-image-button)[data-file-target], .turn-diff-file-btn[data-file-target]');
   const workspace = link?.closest('.transcript-scroll')?.dataset.workspacePath;
   if (link && workspace) {
     event.preventDefault();
     ipcRenderer.send('agy:file-link-menu', link.dataset.fileTarget, workspace);
+    return;
+  }
+  const anchor = event.target.closest('.transcript-scroll a[href], .swarm-reader-markdown a[href]');
+  if (anchor && !anchor.dataset.fileTarget && /^https?:\/\//i.test(anchor.href)) {
+    event.preventDefault();
+    ipcRenderer.send('agy:url-menu', anchor.href, anchor.textContent?.trim() || '');
     return;
   }
   const texRoot = event.target.closest('.transcript-scroll .katex-display') ??
@@ -60,11 +84,20 @@ document.addEventListener('contextmenu', event => {
       return;
     }
   }
-  const inTranscript = event.target.closest('.transcript-scroll');
+  const inTranscript = event.target.closest('.transcript-scroll, .swarm-reader-markdown');
   const sel = window.getSelection();
-  if (inTranscript && !event.target.closest('a') && sel && !sel.isCollapsed && sel.rangeCount > 0 &&
-      inTranscript.contains(sel.getRangeAt(0).startContainer) &&
-      inTranscript.contains(sel.getRangeAt(0).endContainer)) {
+  const hasSelection = Boolean(sel && !sel.isCollapsed && sel.rangeCount > 0 &&
+    inTranscript?.contains(sel.getRangeAt(0).startContainer) &&
+    inTranscript?.contains(sel.getRangeAt(0).endContainer));
+  if (inTranscript && !hasSelection && !event.target.closest('a')) {
+    const bareUrl = findHttpUrlAtPoint(event.clientX, event.clientY);
+    if (bareUrl) {
+      event.preventDefault();
+      ipcRenderer.send('agy:url-menu', bareUrl, bareUrl);
+      return;
+    }
+  }
+  if (inTranscript && !event.target.closest('a') && hasSelection) {
     event.preventDefault();
     ipcRenderer.send('agy:selection-menu');
   }
